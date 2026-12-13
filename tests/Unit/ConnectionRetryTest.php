@@ -41,9 +41,6 @@ class ConnectionRetryTest extends TestCase
 
         $this->assertIsFloat($factor);
         $this->assertSame(0.25, $factor);
-        // It scales the base delay, so it has to stay a usable fraction.
-        $this->assertGreaterThan(0.0, $factor);
-        $this->assertLessThanOrEqual(1.0, $factor);
     }
 
     public function testSuccessfulOperationNoRetry(): void
