@@ -14,6 +14,7 @@
 ### Added
 - `bin/lint.sh` is the single lint entry point (phpstan, rector, php-cs-fixer, shellcheck; `--fix` applies rector and php-cs-fixer first). `composer lint`, `composer lint:fix` and the CI `lint` job call it (#412)
 - `.github/dependabot.yml`: weekly version updates for Composer and GitHub Actions (#414)
+- `.github/dependabot.yml` now also updates Composer packages in `examples/symfony` weekly (Symfony components grouped, `ci(deps)` prefix) and groups `phpstan/*` with `rector/rector` for the root Composer entry (#439)
 
 ## [v0.7.0] - 2026-09-29
 
