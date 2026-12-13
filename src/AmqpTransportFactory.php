@@ -103,7 +103,7 @@ class AmqpTransportFactory implements TransportFactoryInterface
      * disagree about what an option is, and an option outside this shape is a
      * configuration error that surfaces where it is read.
      *
-     * @phpstan-import-type AmqpOptions from self
+     * @phpstan-import-type AmqpOptions from AmqpTransportFactory
      *
      * @param string              $dsn        DSN string
      * @param SerializerInterface $serializer Message serializer
@@ -119,7 +119,7 @@ class AmqpTransportFactory implements TransportFactoryInterface
      * Convenience method for direct instantiation outside Symfony DI.
      * Use createTransport() when integrating with Symfony Messenger transport factory system.
      *
-     * @phpstan-import-type AmqpOptions from self
+     * @phpstan-import-type AmqpOptions from AmqpTransportFactory
      *
      * @param string                 $dsn        DSN string
      * @param SerializerInterface    $serializer Message serializer

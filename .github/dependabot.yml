@@ -8,6 +8,23 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      php-static-analysis:
+        patterns:
+          - phpstan/*
+          - rector/rector
+  - package-ecosystem: composer
+    directory: "/examples/symfony"
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      symfony:
+        patterns:
+          - symfony/*
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
