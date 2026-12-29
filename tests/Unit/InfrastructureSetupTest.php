@@ -1268,4 +1268,57 @@ class InfrastructureSetupTest extends TestCase
 
         $setup->setupExchange();
     }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function numericStringForbiddenFlags(): iterable
+    {
+        yield 'exchange_flags with exclusive' => ['exchange_flags', (string) (\AMQP_EXCLUSIVE | \AMQP_DURABLE)];
+        yield 'exchange_flags with autodelete' => ['exchange_flags', (string) (\AMQP_AUTODELETE | \AMQP_DURABLE)];
+        yield 'queue_flags with exclusive' => ['queue_flags', (string) (\AMQP_EXCLUSIVE | \AMQP_DURABLE)];
+        yield 'queue_flags with autodelete' => ['queue_flags', (string) (\AMQP_AUTODELETE | \AMQP_DURABLE)];
+    }
+
+    /**
+     * @dataProvider numericStringForbiddenFlags
+     */
+    public function testConstructorRejectsNumericStringFlagsWithForbiddenBits(string $option, string $flags): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags', $option));
+
+        /** @var array{exchange: string, queue: string, exchange_flags?: mixed, queue_flags?: mixed} $options */
+        $options = [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            $option => $flags,
+        ];
+
+        new InfrastructureSetup($this->factory, $this->connection, $options);
+    }
+
+    public function testConstructorRejectsNonArrayFlags(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('"exchange_flags" must be an integer or numeric string, got "array"');
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            'exchange_flags' => [1, 2],
+        ]);
+    }
+
+    public function testConstructorRejectsNonStringQueueArgumentKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('queue_arguments key [123] must be a string');
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            'queue_arguments' => [123 => 1],
+        ]);
+    }
 }

@@ -15,7 +15,6 @@ use CrazyGoat\TheConsoomer\Enum\ExchangeType;
 final class InfrastructureSetup implements InfrastructureSetupInterface
 {
     private const FORBIDDEN_FLAGS = \AMQP_EXCLUSIVE | \AMQP_AUTODELETE;
-    private const ALLOWED_OPTION_KEYS = ['exchange_flags', 'queue_flags'];
 
     private bool $exchangeSetupPerformed = false;
     private bool $queuesSetupPerformed = false;
@@ -34,6 +33,15 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
 
     /** @var array<array-key, string> Validated by validateBindingKeys() */
     private readonly array $bindingKeys;
+
+    /** @var array<string, mixed> Validated by validateArgumentTable() */
+    private readonly array $queueArguments;
+
+    /** Normalized to int by validateFlags() */
+    private readonly int $exchangeFlags;
+
+    /** Normalized to int by validateFlags() */
+    private readonly int $queueFlags;
 
     /**
      * Per-queue configuration in the shape validateQueues() proved: every
@@ -63,9 +71,10 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      * `exchange_type` is validated against {@see ExchangeType::cases()}
      * ({@see validateExchangeType()}): `null` or absence means `direct`, and
      * any other value throws `InvalidArgumentException` naming the valid
-     * types. The two `*_flags` options are read with an `(int)` cast
-     * ({@see resolveFlags()}), so they accept an int or a numeric string but
-     * promise nothing beyond that.
+     * types. The two `*_flags` options are normalized to int by
+     * {@see validateFlags()} before the forbidden-bit guard, so a numeric
+     * string cannot bypass it (#428). `queue_arguments` is checked by
+     * {@see validateArgumentTable()}.
      *
      * @param array{
      *     exchange?: mixed,
@@ -75,9 +84,9 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      *     routing_key?: string,
      *     binding_keys?: mixed,
      *     binding_arguments?: mixed,
-     *     queue_arguments?: array<string, mixed>,
-     *     exchange_flags?: int|string,
-     *     queue_flags?: int|string,
+     *     queue_arguments?: mixed,
+     *     exchange_flags?: mixed,
+     *     queue_flags?: mixed,
      *     exchange_bindings?: mixed,
      *     durable?: bool|int,
      * } $options
@@ -107,6 +116,15 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
         }
         $this->bindingArguments = $this->validateArgumentTable($bindingArguments, 'binding_arguments');
 
+        $queueArguments = $options['queue_arguments'] ?? [];
+        if (!is_array($queueArguments)) {
+            throw new \InvalidArgumentException(sprintf(
+                'queue_arguments must be an array, got "%s".',
+                get_debug_type($queueArguments),
+            ));
+        }
+        $this->queueArguments = $this->validateArgumentTable($queueArguments, 'queue_arguments');
+
         // A queue is only needed to declare consumer topology, so it is required
         // by declareQueues()/setup() rather than the constructor. A send-only
         // transport (auto_setup=false, never consumes) can be created without a
@@ -124,19 +142,8 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
             ? $this->validateBindingKeys($options['binding_keys'])
             : [($options['routing_key'] ?? '')];
 
-        foreach (self::ALLOWED_OPTION_KEYS as $key) {
-            // Read the flag once: the guard below has to look at the same value
-            // three times, and re-reading the offset after is_int() makes the
-            // narrowing impossible to follow.
-            $flags = $options[$key] ?? null;
-            if (is_int($flags) && ($flags & self::FORBIDDEN_FLAGS) !== 0) {
-                throw new \InvalidArgumentException(sprintf(
-                    '%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags (got %d)',
-                    $key,
-                    $flags,
-                ));
-            }
-        }
+        $this->exchangeFlags = $this->validateFlags('exchange_flags', $options['exchange_flags'] ?? 0);
+        $this->queueFlags = $this->validateFlags('queue_flags', $options['queue_flags'] ?? 0);
     }
 
     /**
@@ -216,7 +223,7 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
             ExchangeType::TOPIC => \AMQP_EX_TYPE_TOPIC,
             ExchangeType::HEADERS => \AMQP_EX_TYPE_HEADERS,
         });
-        $exchange->setFlags($this->resolveFlags($this->options['exchange_flags'] ?? 0));
+        $exchange->setFlags($this->resolveFlags($this->exchangeFlags));
 
         return $exchange;
     }
@@ -262,9 +269,9 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
     {
         $queue = $this->factory->createQueue($channel);
         $queue->setName($queueName);
-        $queue->setFlags($this->resolveFlags($this->options['queue_flags'] ?? 0));
-        if (isset($this->options['queue_arguments'])) {
-            $queue->setArguments($this->options['queue_arguments']);
+        $queue->setFlags($this->resolveFlags($this->queueFlags));
+        if ($this->queueArguments !== []) {
+            $queue->setArguments($this->queueArguments);
         }
         $queue->declareQueue();
 
@@ -278,9 +285,9 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
         foreach ($this->queues as $queueName => $queueConfig) {
             $queue = $this->factory->createQueue($channel);
             $queue->setName($queueName);
-            $queue->setFlags($this->resolveFlags($this->options['queue_flags'] ?? 0));
+            $queue->setFlags($this->resolveFlags($this->queueFlags));
 
-            $queueArgs = $queueConfig['arguments'] ?? $this->options['queue_arguments'] ?? null;
+            $queueArgs = $queueConfig['arguments'] ?? ($this->queueArguments !== [] ? $this->queueArguments : null);
             if ($queueArgs !== null) {
                 $queue->setArguments($queueArgs);
             }
@@ -438,16 +445,45 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
     }
 
     /**
-     * Flags for the exchange or the queue: the configured bitmask, plus
-     * AMQP_DURABLE unless `durable` is turned off.
+     * Normalizes an exchange/queue flag option to int and refuses forbidden
+     * bits once, before any flag reaches ext-amqp (#428).
      *
-     * Takes the value rather than the option name so the read happens against a
-     * literal key — that is what gives the `(int)` cast a typed operand instead
-     * of an unchecked `mixed`.
+     * A numeric string used to pass the `is_int()` forbidden-bit guard and
+     * then have `resolveFlags()` cast it to an int, smuggling
+     * AMQP_EXCLUSIVE / AMQP_AUTODELETE to the broker.
      */
-    private function resolveFlags(int|string $flags): int
+    private function validateFlags(string $key, mixed $flags): int
     {
-        $resolved = (int) $flags;
+        $normalized = is_int($flags) || is_string($flags)
+            ? filter_var($flags, \FILTER_VALIDATE_INT)
+            : false;
+        if ($normalized === false) {
+            throw new \InvalidArgumentException(sprintf(
+                'Option "%s" must be an integer or numeric string, got "%s".',
+                $key,
+                get_debug_type($flags),
+            ));
+        }
+        $flags = $normalized;
+
+        if (($flags & self::FORBIDDEN_FLAGS) !== 0) {
+            throw new \InvalidArgumentException(sprintf(
+                '%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags (got %d)',
+                $key,
+                $flags,
+            ));
+        }
+
+        return $flags;
+    }
+
+    /**
+     * Flags for the exchange or the queue: the validated bitmask, plus
+     * AMQP_DURABLE unless `durable` is turned off.
+     */
+    private function resolveFlags(int $flags): int
+    {
+        $resolved = $flags;
         if ($this->options['durable'] ?? true) {
             $resolved |= \AMQP_DURABLE;
         }
