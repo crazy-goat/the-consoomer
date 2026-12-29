@@ -217,23 +217,34 @@ class InfrastructureSetupTest extends TestCase
         $setup->setup();
     }
 
-    public function testSetupWithInvalidExchangeTypeFallsBackToDirect(): void
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function invalidExchangeTypes(): iterable
     {
-        $this->connection->method('getChannel')->willReturn($this->channel);
-        $this->factory->method('createExchange')->willReturn($this->exchange);
-        $this->factory->method('createQueue')->willReturn($this->queue);
+        yield 'typo' => ['topci', 'topci'];
+        yield 'unknown word' => ['invalid_type', 'invalid_type'];
+        yield 'array' => [['topic'], 'array'];
+        yield 'integer' => [123, 'int'];
+        yield 'boolean' => [true, 'bool'];
+    }
 
-        $this->exchange->expects($this->once())->method('setType')->with(AMQP_EX_TYPE_DIRECT);
-        $this->exchange->method('getName')->willReturn('test_exchange');
+    /**
+     * @dataProvider invalidExchangeTypes
+     */
+    public function testConstructorRejectsInvalidExchangeType(mixed $exchangeType, string $described): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf(
+            'Invalid exchange_type "%s". Valid types are: direct, fanout, topic, headers',
+            $described,
+        ));
 
-        $options = [
+        new InfrastructureSetup($this->factory, $this->connection, [
             'exchange' => 'test_exchange',
             'queue' => 'test_queue',
-            'exchange_type' => 'invalid_type',
-        ];
-
-        $setup = new InfrastructureSetup($this->factory, $this->connection, $options);
-        $setup->setup();
+            'exchange_type' => $exchangeType,
+        ]);
     }
 
     public function testSetupWithNullExchangeTypeFallsBackToDirect(): void
