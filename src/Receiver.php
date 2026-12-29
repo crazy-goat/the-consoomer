@@ -440,7 +440,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      * and becomes a no-op (#220).
      *
      * @throws MissingStampException When the envelope carries no AmqpReceivedStamp
-     * @throws \InvalidArgumentException When the envelope carries no AMQP delivery tag
+     * @throws \InvalidArgumentException When the envelope names an unknown queue or carries no AMQP delivery tag
      * @throws RetryExhaustedException When the ack flush exhausts retries (retry enabled)
      * @throws CircuitBreakerOpenException When the circuit breaker is open (retry circuit breaker enabled)
      * @throws UnexpectedOperationException When the ack flush wraps a non-AMQP failure (retry enabled)
@@ -480,7 +480,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      * activity is refreshed and a stale-generation envelope is a no-op (#220).
      *
      * @throws MissingStampException When the envelope carries no AmqpReceivedStamp
-     * @throws \InvalidArgumentException When the envelope carries no AMQP delivery tag
+     * @throws \InvalidArgumentException When the envelope names an unknown queue or carries no AMQP delivery tag
      * @throws RetryExhaustedException When the reject or ack flush exhausts retries (retry enabled)
      * @throws CircuitBreakerOpenException When the circuit breaker is open (retry circuit breaker enabled)
      * @throws UnexpectedOperationException When the reject wraps a non-AMQP failure (retry enabled)
@@ -535,8 +535,6 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
             throw new \InvalidArgumentException(sprintf('Unknown queue "%s" in received message', $queueName));
         }
 
-        $this->ackPending($queueName);
-
         $queue = $this->queues[$queueName];
         $deliveryTag = $stamp->getAmqpEnvelope()->getDeliveryTag();
         if ($deliveryTag === null) {
@@ -548,6 +546,10 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                 $queueName,
             ));
         }
+
+        // Validate before any I/O or state change (#432): a refused reject
+        // must not flush pendingAcks or reset unacked for the queue.
+        $this->ackPending($queueName);
 
         $operation = function () use ($queue, $deliveryTag): void {
             $queue->reject($deliveryTag);
@@ -638,14 +640,12 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
 
     private function ackMessage(\AMQPEnvelope $message, string $queueName): void
     {
-        // The queue must still be in the map — if it was wiped by a genuine
-        // connection/channel failure (AMQPException) or a reconnect, the
-        // channel that carried this delivery tag is gone and the broker will
-        // redeliver the message on the next get(). Buffering the ack would
-        // either fatal on flush (missing queue) or silently send a stale
-        // delivery tag on the new channel — a protocol error (#220/#272).
+        // Every path that wipes the queue map bumps channelGeneration, so
+        // envelopes from a lost channel are already handled as no-ops by the
+        // generation check in ack(). A current-generation envelope naming a
+        // missing queue is invalid state, just as in rejectMessage() (#432).
         if (!isset($this->queues[$queueName])) {
-            return;
+            throw new \InvalidArgumentException(sprintf('Unknown queue "%s" in received message', $queueName));
         }
 
         $deliveryTag = $message->getDeliveryTag();

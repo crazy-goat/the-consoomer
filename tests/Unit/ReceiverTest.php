@@ -355,6 +355,31 @@ class ReceiverTest extends TestCase
         self::assertSame([], $reflection->getProperty('unacked')->getValue($receiver));
     }
 
+    /**
+     * An envelope naming a queue that is not on the channel is invalid state
+     * (#432). ack() must refuse it with the same exception and message as
+     * reject(), instead of silently ignoring it.
+     */
+    public function testAckThrowsOnUnknownQueueName(): void
+    {
+        $receiver = new Receiver($this->factory, $this->connection, $this->serializer, ['queues' => ['queue_a' => []]], $this->setup);
+
+        $reflection = new \ReflectionClass(Receiver::class);
+        $reflection->getProperty('queues')->setValue($receiver, ['queue_a' => $this->createMock(\AMQPQueue::class)]);
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(42);
+
+        $envelope = new Envelope(new \stdClass(), [new AmqpReceivedStamp($amqpEnvelope, 'unknown_queue')]);
+
+        $this->queue->expects($this->never())->method('ack');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown queue "unknown_queue" in received message');
+
+        $receiver->ack($envelope);
+    }
+
     public function testBatchAckTriggersAfterMaxUnackedMessages(): void
     {
         $options = ['queue' => 'test_queue', 'max_unacked_messages' => 3];
@@ -439,6 +464,41 @@ class ReceiverTest extends TestCase
         $this->expectExceptionMessage('carries no AMQP delivery tag');
 
         $receiver->reject($envelope);
+    }
+
+    /**
+     * A refused reject() must have no side effect (#432): previously it
+     * flushed pendingAcks and reset unacked before checking the delivery tag,
+     * so an exception still sent buffered acks for unrelated messages.
+     */
+    public function testRejectThrowsWhenTheEnvelopeCarriesNoDeliveryTagWithoutFlushingPendingAcks(): void
+    {
+        $options = ['queue' => 'test_queue', 'max_unacked_messages' => 100];
+        $receiver = $this->createReceiverWithQueue($options);
+
+        // Buffer an ack for an earlier message; it must survive the refusal.
+        $receiver->ack($this->makeEnvelope(1, 'test_queue'));
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(null);
+        $envelope = new Envelope(new \stdClass(), [new AmqpReceivedStamp($amqpEnvelope, 'test_queue')]);
+
+        $this->queue->expects($this->never())->method('ack');
+        $this->queue->expects($this->never())->method('reject');
+
+        try {
+            $receiver->reject($envelope);
+            self::fail('reject() must refuse an envelope that carries no delivery tag');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame(
+                'Cannot reject the message received from queue "test_queue": it carries no AMQP delivery tag',
+                $e->getMessage(),
+            );
+        }
+
+        $reflection = new \ReflectionClass(Receiver::class);
+        self::assertSame(['test_queue' => [1]], $reflection->getProperty('pendingAcks')->getValue($receiver));
+        self::assertSame(['test_queue' => 1], $reflection->getProperty('unacked')->getValue($receiver));
     }
 
     public function testMaxUnackedMessagesConfigurationDefaultsTo100(): void
@@ -2477,16 +2537,17 @@ class ReceiverTest extends TestCase
 
         $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
         $amqpEnvelope->method('getDeliveryTag')->willReturn(42);
-        $envelope = new Envelope(new \stdClass(), [new AmqpReceivedStamp($amqpEnvelope, 'test_queue')]);
+        $envelope = new Envelope(new \stdClass(), [new AmqpReceivedStamp($amqpEnvelope, 'test_queue', 0)]);
 
         $this->connection->method('checkHeartbeat')->willReturn(false);
 
-        // Simulate the queue map being wiped (e.g. a genuine AMQPException
-        // cleared it between get() and ack()) — the delivery tag belongs to
-        // the dead channel, so ackMessage() must refuse to buffer it.
+        // Simulate a genuine AMQPException clearing the queue map and bumping
+        // the channel generation between get() and ack() (#219/#220/#272) —
+        // the delivery tag belongs to the dead channel, so ack() is a no-op.
         $reflection = new \ReflectionClass(Receiver::class);
         $queuesProperty = $reflection->getProperty('queues');
         $queuesProperty->setValue($receiver, []);
+        $reflection->getProperty('channelGeneration')->setValue($receiver, 1);
 
         $this->queue->expects($this->never())->method('ack');
 
