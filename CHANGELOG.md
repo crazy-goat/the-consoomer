@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Changed
+- `AmqpTransportFactory::create()`/`createTransport()` now validate every option in the documented `AmqpOptions` shape at the factory boundary and throw `InvalidArgumentException` naming the option and the type it received, before any AMQP factory or connection is created. A misconfigured transport such as `exchange_flags => [1, 2]` now fails when the transport is created with a readable message instead of an opaque `TypeError` from private `InfrastructureSetup::resolveFlags()` (#428)
+  - Unknown option keys are still accepted and passed through unchanged for custom `AmqpFactoryInterface` implementations
+  - `exchange_type` is now declared `string|null` in `AmqpOptions`, matching the runtime where `null` means `direct` (#427)
+  - `exchange_flags` and `queue_flags` accept an int or numeric string, normalized to int once so the forbidden-bit check cannot be bypassed by a numeric string carrying `AMQP_EXCLUSIVE` or `AMQP_AUTODELETE` (also fixed for direct `InfrastructureSetup` construction) (#428)
+  - `queue_arguments` now rejects non-string keys at the factory boundary and in `InfrastructureSetup`, instead of letting ext-amqp silently drop the entry (#426)
 - PHPStan raised from level 3 to level 9 with no baseline and no suppressed findings; every error it reported was fixed in code. Along the way several error paths became explicit instead of surfacing as an opaque `TypeError`: `Receiver::reject()` on an envelope with no delivery tag, an `InfrastructureSetup` `exchange` option that is not a string, and an `AmqpStamp` that sets the AMQP `headers` attribute to a non-array value all throw `InvalidArgumentException`; `CircuitBreaker` constructed with `clock: null` now falls back to the system clock instead of failing on the first `recordFailure()` (#411, #422)
 - `AmqpStamp::headers` is now validated before it is merged with the serializer's headers. A message stamped with e.g. `->withAttribute('headers', 'x')` used to fail with `TypeError: Unsupported operand types: string + array` from inside the merge, naming neither the attribute nor the message; it now throws `InvalidArgumentException` naming the attribute and the type it received, before anything is published (#422)
 
