@@ -362,10 +362,14 @@ class AmqpTransportFactory implements TransportFactoryInterface
 
     /**
      * Options that downstream code resolves with filter_var(FILTER_VALIDATE_BOOLEAN).
+     *
+     * An empty string is refused explicitly: filter_var('', FILTER_VALIDATE_BOOLEAN,
+     * FILTER_NULL_ON_FAILURE) returns false, so it used to pass the boundary and
+     * fail later in AmqpFactory without naming the type received (#428).
      */
     private static function requireBoolLike(string $key, mixed $value): void
     {
-        if (is_bool($value) || is_int($value) || is_string($value)) {
+        if (is_bool($value) || is_int($value) || (is_string($value) && $value !== '')) {
             if (filter_var($value, \FILTER_VALIDATE_BOOLEAN, \FILTER_NULL_ON_FAILURE) !== null) {
                 return;
             }

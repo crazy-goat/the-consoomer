@@ -471,6 +471,7 @@ class AmqpTransportFactoryTest extends TestCase
         yield 'ssl_key' => ['ssl_key', 42];
         yield 'ssl_cacert' => ['ssl_cacert', []];
         yield 'ssl_verify' => ['ssl_verify', 'maybe'];
+        yield 'ssl_verify empty string' => ['ssl_verify', ''];
         yield 'allow_insecure_verify' => ['allow_insecure_verify', []];
         yield 'exchange_flags' => ['exchange_flags', [1, 2]];
         yield 'queue_flags' => ['queue_flags', [1, 2]];
