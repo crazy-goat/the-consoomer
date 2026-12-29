@@ -2003,6 +2003,120 @@ class ReceiverTest extends TestCase
         $this->assertSame([], iterator_to_array($receiver->get()));
     }
 
+    /**
+     * ext-amqp reports no delivery tag for an envelope that was never delivered
+     * by the broker, and (int) null is 0. reject(0, ...) is accepted silently
+     * by ext-amqp and closes the channel with 406 PRECONDITION_FAILED -
+     * unknown delivery tag 0, the same failure shape as #425 for ack(). The
+     * poison-message guard must refuse the envelope before any I/O (#431).
+     * This is defence in depth: real basic.deliver envelopes carry tags >= 1,
+     * so reaching this path needs a hand-built envelope.
+     */
+    public function testGetRefusesOversizedMessageWithNoDeliveryTag(): void
+    {
+        $options = ['queue' => 'test_queue', 'max_body_bytes' => 10];
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getBody')->willReturn('12345678901');
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(null);
+
+        $this->serializer->expects($this->never())->method('decode');
+
+        $receiver = $this->createReceiverWithQueue($options);
+
+        $this->queue
+            ->expects($this->once())
+            ->method('consume')
+            ->willReturnCallback(function (?callable $callback, int $flags, ?string $consumerTag) use ($amqpEnvelope): void {
+                if ($flags === AMQP_JUST_CONSUME && $callback !== null) {
+                    $callback($amqpEnvelope);
+                }
+            });
+
+        $this->queue->expects($this->never())->method('reject');
+        $this->queue->method('getConsumerTag')->willReturn('test_tag');
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot reject the poison message received from queue "test_queue": it carries no AMQP delivery tag');
+
+        $receiver->get();
+    }
+
+    /**
+     * On a decode failure the reject runs inside a catch that rethrows the
+     * original decode exception when rejection fails. With a null delivery tag
+     * the guard must prevent reject(0) and the retry wrapper from running,
+     * while the decode failure stays visible (#431).
+     */
+    public function testGetRefusesPoisonMessageWithNoDeliveryTagBeforeRetryOrReject(): void
+    {
+        $options = ['queue' => 'test_queue'];
+        $retry = $this->createMock(\CrazyGoat\TheConsoomer\ConnectionRetryInterface::class);
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getBody')->willReturn('not-json');
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(null);
+
+        $this->serializer
+            ->expects($this->once())
+            ->method('decode')
+            ->willThrowException(new MessageDecodingFailedException('Cannot decode message'));
+
+        $receiver = $this->createReceiverWithQueueAndRetry($options, $retry);
+
+        $this->queue
+            ->expects($this->once())
+            ->method('consume')
+            ->willReturnCallback(function (?callable $callback, int $flags, ?string $consumerTag) use ($amqpEnvelope): void {
+                if ($flags === AMQP_JUST_CONSUME && $callback !== null) {
+                    $callback($amqpEnvelope);
+                }
+            });
+
+        $retry->expects($this->never())->method('withRetry');
+        $this->queue->expects($this->never())->method('reject');
+        $this->queue->method('getConsumerTag')->willReturn('test_tag');
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+
+        $this->expectException(MessageDecodingFailedException::class);
+        $this->expectExceptionMessage('Cannot decode message');
+
+        $receiver->get();
+    }
+
+    /**
+     * The guard is a null check before the cast, not a ban on tag 0 (#431).
+     */
+    public function testGetStillPassesZeroDeliveryTagToReject(): void
+    {
+        $options = ['queue' => 'test_queue', 'max_body_bytes' => 10];
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getBody')->willReturn('12345678901');
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(0);
+
+        $this->serializer->expects($this->never())->method('decode');
+
+        $receiver = $this->createReceiverWithQueue($options);
+
+        $this->queue
+            ->expects($this->once())
+            ->method('consume')
+            ->willReturnCallback(function (?callable $callback, int $flags, ?string $consumerTag) use ($amqpEnvelope): void {
+                if ($flags === AMQP_JUST_CONSUME && $callback !== null) {
+                    $callback($amqpEnvelope);
+                }
+            });
+
+        $this->queue->expects($this->once())->method('reject')->with(0);
+        $this->queue->method('getConsumerTag')->willReturn('test_tag');
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->expects($this->atLeastOnce())->method('updateActivity');
+
+        $this->assertSame([], iterator_to_array($receiver->get()));
+    }
+
     public function testGetRejectsEachOversizedMessageAndKeepsValidOnes(): void
     {
         $options = ['queue' => 'test_queue', 'batch_size' => 5, 'max_body_bytes' => 10];

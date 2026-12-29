@@ -333,7 +333,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                     // an oversized body never reaches the serializer (memory
                     // pressure DoS).
                     if ($this->maxBodyBytes > 0 && \strlen($body) > $this->maxBodyBytes) {
-                        $this->rejectPoisonMessage($resolvedQueue, (int) $message->getDeliveryTag());
+                        $this->rejectPoisonMessage($resolvedQueue, $resolvedQueueName, $message->getDeliveryTag());
                         ++$consumed;
 
                         return $consumed < $this->perQueueBudget()
@@ -346,7 +346,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                     ]);
                 } catch (MessageDecodingFailedException $e) {
                     try {
-                        $this->rejectPoisonMessage($resolvedQueue, (int) $message->getDeliveryTag());
+                        $this->rejectPoisonMessage($resolvedQueue, $resolvedQueueName, $message->getDeliveryTag());
                     } catch (\Throwable) {
                         // The poison message could not be taken off the queue
                         // (broken channel / retries exhausted) — rethrow the
@@ -509,13 +509,30 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
     }
 
     /**
-     * Rejects a poison message (one whose body could not be decoded) using the
-     * configured retry wrapper when available, consistent with {@see reject()}.
-     * Intended for best-effort use inside the consume callback: callers should
-     * always rethrow the original MessageDecodingFailedException afterwards.
+     * Rejects a poison message (one whose body could not be decoded or exceeded
+     * max_body_bytes) using the configured retry wrapper when available,
+     * consistent with {@see reject()}. Intended for best-effort use inside the
+     * consume callback: callers should always rethrow the original
+     * MessageDecodingFailedException afterwards.
+     *
+     * @throws \InvalidArgumentException When the envelope carries no AMQP delivery tag
      */
-    private function rejectPoisonMessage(\AMQPQueue $queue, int $deliveryTag): void
+    private function rejectPoisonMessage(\AMQPQueue $queue, string $queueName, ?int $deliveryTag): void
     {
+        if ($deliveryTag === null) {
+            // ext-amqp reports no delivery tag for an envelope that was never
+            // delivered, and (int) null is 0. reject(0, ...) is accepted
+            // silently by ext-amqp and answered by the broker with 406
+            // PRECONDITION_FAILED - unknown delivery tag 0, which closes the
+            // channel (#425, #431). A null tag here means an already-poison
+            // envelope reached this path; refuse it before any I/O. This is
+            // defence in depth: real basic.deliver envelopes carry tags >= 1.
+            throw new \InvalidArgumentException(sprintf(
+                'Cannot reject the poison message received from queue "%s": it carries no AMQP delivery tag',
+                $queueName,
+            ));
+        }
+
         $operation = function () use ($queue, $deliveryTag): void {
             $queue->reject($deliveryTag);
             $this->connection->updateActivity();
