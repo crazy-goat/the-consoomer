@@ -26,6 +26,9 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      */
     private readonly string $exchange;
 
+    /** Validated by validateExchangeType() */
+    private readonly ExchangeType $exchangeType;
+
     /** @var array<string, mixed> Validated by validateArgumentTable() */
     private readonly array $bindingArguments;
 
@@ -57,16 +60,18 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      * describe the happy path and hide the guards that produce the readable
      * InvalidArgumentException instead of a TypeError further down.
      *
-     * `exchange_type` is not validated here, so it stays typed; `null` is
-     * accepted and falls back to `direct`. The two `*_flags` options are read
-     * with an `(int)` cast ({@see resolveFlags()}), so they accept an int or a
-     * numeric string but promise nothing beyond that.
+     * `exchange_type` is validated against {@see ExchangeType::cases()}
+     * ({@see validateExchangeType()}): `null` or absence means `direct`, and
+     * any other value throws `InvalidArgumentException` naming the valid
+     * types. The two `*_flags` options are read with an `(int)` cast
+     * ({@see resolveFlags()}), so they accept an int or a numeric string but
+     * promise nothing beyond that.
      *
      * @param array{
      *     exchange?: mixed,
      *     queue?: string,
      *     queues?: mixed,
-     *     exchange_type?: string|null,
+     *     exchange_type?: mixed,
      *     routing_key?: string,
      *     binding_keys?: mixed,
      *     binding_arguments?: mixed,
@@ -94,6 +99,7 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
             throw new \InvalidArgumentException('exchange must be a string');
         }
         $this->exchange = $exchange;
+        $this->exchangeType = $this->validateExchangeType($options['exchange_type'] ?? null);
 
         $bindingArguments = $options['binding_arguments'] ?? [];
         if (!is_array($bindingArguments)) {
@@ -204,11 +210,11 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
     {
         $exchange = $this->factory->createExchange($channel);
         $exchange->setName($this->exchange);
-        $exchange->setType(match (ExchangeType::tryFrom((string) ($this->options['exchange_type'] ?? 'direct'))) {
+        $exchange->setType(match ($this->exchangeType) {
+            ExchangeType::DIRECT => \AMQP_EX_TYPE_DIRECT,
             ExchangeType::FANOUT => \AMQP_EX_TYPE_FANOUT,
             ExchangeType::TOPIC => \AMQP_EX_TYPE_TOPIC,
             ExchangeType::HEADERS => \AMQP_EX_TYPE_HEADERS,
-            default => \AMQP_EX_TYPE_DIRECT,
         });
         $exchange->setFlags($this->resolveFlags($this->options['exchange_flags'] ?? 0));
 
@@ -286,6 +292,37 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
                 $queue->bind($this->exchange, $bindingKey, $bindingArguments);
             }
         }
+    }
+
+    /**
+     * Resolves the configured exchange type, or refuses an unknown value.
+     *
+     * `null` keeps meaning "not set" and selects `direct`, matching the DSN
+     * path where `exchange_type` is optional. Every other value must be one
+     * of the {@see ExchangeType} cases: a typo used to silently declare a
+     * `direct` exchange, and a non-string value triggered an "Array to string
+     * conversion" warning before the same fallback.
+     *
+     * @throws \InvalidArgumentException When exchange_type is not a valid type
+     */
+    private function validateExchangeType(mixed $exchangeType): ExchangeType
+    {
+        if ($exchangeType === null) {
+            return ExchangeType::DIRECT;
+        }
+
+        if (is_string($exchangeType)) {
+            $type = ExchangeType::tryFrom($exchangeType);
+            if ($type !== null) {
+                return $type;
+            }
+        }
+
+        throw new \InvalidArgumentException(sprintf(
+            'Invalid exchange_type "%s". Valid types are: %s',
+            is_string($exchangeType) ? $exchangeType : get_debug_type($exchangeType),
+            implode(', ', array_column(ExchangeType::cases(), 'value')),
+        ));
     }
 
     /**
