@@ -26,18 +26,7 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      */
     private readonly string $exchange;
 
-    /**
-     * AMQP argument table shared by every single-queue binding.
-     *
-     * `is_array()` is the only check {@see validateQueues()} applies to a
-     * `binding_arguments` value, so the key type is deliberately not promised
-     * here: ext-amqp accepts the table and drops an entry whose key is not a
-     * string ("Ignoring non-string header field"), and narrowing this property
-     * to `array<string, mixed>` would describe a promise the constructor does
-     * not keep.
-     *
-     * @var array<array-key, mixed>
-     */
+    /** @var array<string, mixed> Validated by validateArgumentTable() */
     private readonly array $bindingArguments;
 
     /** @var array<array-key, string> Validated by validateBindingKeys() */
@@ -49,8 +38,8 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      *
      * @var array<string, array{
      *     binding_keys?: array<array-key, string>,
-     *     binding_arguments?: array<array-key, mixed>,
-     *     arguments?: array<array-key, mixed>,
+     *     binding_arguments?: array<string, mixed>,
+     *     arguments?: array<string, mixed>,
      * }>
      */
     private readonly array $queues;
@@ -110,7 +99,7 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
         if (!is_array($bindingArguments)) {
             throw new \InvalidArgumentException('binding_arguments must be an array');
         }
-        $this->bindingArguments = $bindingArguments;
+        $this->bindingArguments = $this->validateArgumentTable($bindingArguments, 'binding_arguments');
 
         // A queue is only needed to declare consumer topology, so it is required
         // by declareQueues()/setup() rather than the constructor. A send-only
@@ -310,8 +299,8 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      *
      * @return array<string, array{
      *     binding_keys?: array<array-key, string>,
-     *     binding_arguments?: array<array-key, mixed>,
-     *     arguments?: array<array-key, mixed>,
+     *     binding_arguments?: array<string, mixed>,
+     *     arguments?: array<string, mixed>,
      * }>
      * @throws \InvalidArgumentException
      */
@@ -358,7 +347,10 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
                 if (!is_array($bindingArguments)) {
                     throw new \InvalidArgumentException(sprintf('queues[%s].binding_arguments must be an array', $name));
                 }
-                $queue['binding_arguments'] = $bindingArguments;
+                $queue['binding_arguments'] = $this->validateArgumentTable(
+                    $bindingArguments,
+                    sprintf('queues[%s].binding_arguments', $name),
+                );
             }
 
             if (isset($config['arguments'])) {
@@ -366,10 +358,34 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
                 if (!is_array($arguments)) {
                     throw new \InvalidArgumentException(sprintf('queues[%s].arguments must be an array', $name));
                 }
-                $queue['arguments'] = $arguments;
+                $queue['arguments'] = $this->validateArgumentTable(
+                    $arguments,
+                    sprintf('queues[%s].arguments', $name),
+                );
             }
 
             $validated[$name] = $queue;
+        }
+
+        return $validated;
+    }
+
+    /**
+     * Refuses non-string keys before ext-amqp can silently drop those entries
+     * ("Ignoring non-string header field").
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return array<string, mixed>
+     * @throws \InvalidArgumentException
+     */
+    private function validateArgumentTable(array $arguments, string $path): array
+    {
+        $validated = [];
+        foreach ($arguments as $key => $value) {
+            if (!is_string($key)) {
+                throw new \InvalidArgumentException(sprintf('%s key [%d] must be a string', $path, $key));
+            }
+            $validated[$key] = $value;
         }
 
         return $validated;
