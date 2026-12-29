@@ -251,7 +251,7 @@ final class DsnParser
 
         if (isset($options['exchange_type'])) {
             self::$validExchangeTypes ??= array_map(
-                fn(\CrazyGoat\TheConsoomer\Enum\ExchangeType $type) => $type->value,
+                fn(\CrazyGoat\TheConsoomer\Enum\ExchangeType $type): string => $type->value,
                 \CrazyGoat\TheConsoomer\Enum\ExchangeType::cases(),
             );
             if (!in_array($options['exchange_type'], self::$validExchangeTypes, true)) {

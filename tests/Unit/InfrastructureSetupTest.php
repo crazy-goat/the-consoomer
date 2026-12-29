@@ -490,6 +490,18 @@ class InfrastructureSetupTest extends TestCase
         ]);
     }
 
+    public function testConstructorThrowsWhenBindingArgumentsHasNonStringKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('binding_arguments key [123] must be a string');
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            'binding_arguments' => [123 => 'x-match'],
+        ]);
+    }
+
     public function testConstructorThrowsWhenQueuesIsNotAnArray(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -570,6 +582,19 @@ class InfrastructureSetupTest extends TestCase
         ]);
     }
 
+    public function testConstructorThrowsWhenQueueBindingArgumentsHasNonStringKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('queues[test_queue].binding_arguments key [123] must be a string');
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queues' => [
+                'test_queue' => ['binding_arguments' => [123 => 'x-match']],
+            ],
+        ]);
+    }
+
     public function testConstructorThrowsWhenQueueArgumentsIsNotArray(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -578,6 +603,19 @@ class InfrastructureSetupTest extends TestCase
             'exchange' => 'test_exchange',
             'queues' => [
                 'test_queue' => ['arguments' => 'not-an-array'],
+            ],
+        ]);
+    }
+
+    public function testConstructorThrowsWhenQueueArgumentsHasNonStringKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('queues[test_queue].arguments key [123] must be a string');
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queues' => [
+                'test_queue' => ['arguments' => [123 => 'x-max-priority']],
             ],
         ]);
     }

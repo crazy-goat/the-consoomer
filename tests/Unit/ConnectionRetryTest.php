@@ -71,7 +71,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPConnectionException('Connection failed');
             });
@@ -108,7 +108,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPConnectionException('Connection failed');
             });
@@ -127,7 +127,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPConnectionException('Connection failed');
             });
@@ -145,7 +145,7 @@ class ConnectionRetryTest extends TestCase
 
         $this->expectException(UnexpectedOperationException::class);
 
-        $retry->withRetry(function (): void {
+        $retry->withRetry(function (): never {
             throw new \RuntimeException('Other error');
         });
     }
@@ -157,7 +157,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPChannelException('Channel closed unexpectedly');
             });
@@ -176,7 +176,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPExchangeException('Exchange error');
             });
@@ -200,7 +200,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Consumer timeout exceed');
             });
@@ -220,7 +220,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue error');
             });
@@ -240,7 +240,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPConnectionException('Connection lost', 404);
             });
@@ -259,7 +259,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPChannelException('Channel error', 404);
             });
@@ -278,7 +278,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue not found', 0);
             });
@@ -297,7 +297,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPExchangeException('Exchange not found', 0);
             });
@@ -320,7 +320,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException("NOT_FOUND - no queue 'foo' in vhost '/'", 0);
             });
@@ -340,7 +340,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPExchangeException('PRECONDITION_FAILED - inequivalent exchange', 0);
             });
@@ -359,7 +359,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPException('Generic error', 0);
             });
@@ -396,7 +396,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue not found', 404);
             });
@@ -416,7 +416,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPExchangeException('Exchange not found', 404);
             });
@@ -436,7 +436,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPException('Access refused', 403);
             });
@@ -456,7 +456,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPException('Precondition failed', 406);
             });
@@ -480,7 +480,7 @@ class ConnectionRetryTest extends TestCase
 
         for ($i = 0; $i < 2; $i++) {
             try {
-                $retry->withRetry(function (): void {
+                $retry->withRetry(function (): never {
                     throw new \AMQPConnectionException('Connection failed');
                 });
             } catch (RetryExhaustedException $e) {
@@ -511,7 +511,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -540,7 +540,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -647,7 +647,7 @@ class ConnectionRetryTest extends TestCase
         $startTime = microtime(true);
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -675,7 +675,7 @@ class ConnectionRetryTest extends TestCase
             $caught = null;
             $start = microtime(true);
             try {
-                $retry->withRetry(function () use ($attempts): void {
+                $retry->withRetry(function () use ($attempts): never {
                     $attempts->bump();
                     throw new \AMQPConnectionException('Connection failed');
                 });
@@ -721,7 +721,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -772,7 +772,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -807,7 +807,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -842,7 +842,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -854,7 +854,7 @@ class ConnectionRetryTest extends TestCase
 
         $attempt = 0;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPConnectionException('Connection failed');
             });
@@ -878,7 +878,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -890,7 +890,7 @@ class ConnectionRetryTest extends TestCase
         $this->assertSame(CircuitState::HALF_OPEN, $retry->getState());
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Probe failed');
             });
         } catch (\AMQPConnectionException) {
@@ -913,7 +913,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -926,7 +926,7 @@ class ConnectionRetryTest extends TestCase
 
         $attempt = 0;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue not found', 404);
             });
@@ -951,7 +951,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -960,7 +960,7 @@ class ConnectionRetryTest extends TestCase
         $clock->advance(3);
 
         $attempts = new AttemptCounter();
-        $permanent = function () use ($attempts): void {
+        $permanent = function () use ($attempts): never {
             $attempts->bump();
             throw new \AMQPQueueException('Queue not found', 404);
         };
@@ -1017,7 +1017,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1049,7 +1049,7 @@ class ConnectionRetryTest extends TestCase
         );
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1062,7 +1062,7 @@ class ConnectionRetryTest extends TestCase
 
         $this->expectException(UnexpectedOperationException::class);
 
-        $retry->withRetry(function (): void {
+        $retry->withRetry(function (): never {
             throw new \RuntimeException('Unexpected error');
         });
     }
@@ -1092,7 +1092,7 @@ class ConnectionRetryTest extends TestCase
         $retry = new ConnectionRetry(maxAttempts: 3, retryDelay: 1000);
 
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1168,7 +1168,7 @@ class ConnectionRetryTest extends TestCase
 
         // Operation 2: fails both attempts.
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1195,7 +1195,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue not found', 404);
             });
@@ -1239,7 +1239,7 @@ class ConnectionRetryTest extends TestCase
         // Transient failure exhausts retries and opens the circuit:
         // 2 attempts recorded, 1 failed retry.
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1254,7 +1254,7 @@ class ConnectionRetryTest extends TestCase
 
         // Half-open probe hits a transient failure: 1 attempt, 1 failed retry.
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed again');
             });
         } catch (\AMQPConnectionException) {
@@ -1292,7 +1292,7 @@ class ConnectionRetryTest extends TestCase
 
         // Transient failure exhausts retries and opens the circuit.
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException) {
@@ -1307,7 +1307,7 @@ class ConnectionRetryTest extends TestCase
 
         // Half-open probe hits a permanent failure.
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPQueueException('Queue not found', 404);
             });
         } catch (\AMQPQueueException) {
@@ -1361,7 +1361,7 @@ class ConnectionRetryTest extends TestCase
         $attempt = 0;
         $caught = null;
         try {
-            $retry->withRetry(function () use (&$attempt): void {
+            $retry->withRetry(function () use (&$attempt): never {
                 $attempt++;
                 throw new \AMQPQueueException('Queue not found', 404);
             });
@@ -1414,7 +1414,7 @@ class ConnectionRetryTest extends TestCase
 
         $caught = null;
         try {
-            $retry->withRetry(function (): void {
+            $retry->withRetry(function (): never {
                 throw new \AMQPConnectionException('Connection failed');
             });
         } catch (RetryExhaustedException $e) {
