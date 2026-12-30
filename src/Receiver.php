@@ -75,8 +75,8 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      *     queue?: string,
      *     queues?: array<string, array{binding_keys?: list<string>}>,
      *     exchange?: string,
-     *     max_unacked_messages?: int,
-     *     batch_size?: int,
+     *     max_unacked_messages?: mixed,
+     *     batch_size?: mixed,
      *     max_body_bytes?: int|string,
      *     auto_setup?: bool|int,
      *     redeclare_on_reconnect?: bool|int,
@@ -91,8 +91,18 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
         private readonly InfrastructureSetupInterface $setup,
         private readonly ?ConnectionRetryInterface $retry = null,
     ) {
-        $this->maxUnackedMessages = max(1, intval($this->options['max_unacked_messages'] ?? self::DEFAULT_MAX_UNACKED_MESSAGES));
-        $this->batchSize = max(1, intval($this->options['batch_size'] ?? self::DEFAULT_BATCH_SIZE));
+        $rawMaxUnackedMessages = array_key_exists('max_unacked_messages', $this->options)
+            ? $this->options['max_unacked_messages']
+            : self::DEFAULT_MAX_UNACKED_MESSAGES;
+        $rawBatchSize = array_key_exists('batch_size', $this->options)
+            ? $this->options['batch_size']
+            : self::DEFAULT_BATCH_SIZE;
+        // intval() coerced "many" to 0 (clamped to 1) and turned [] into 1 with
+        // a warning. The documented option type is int, so refuse everything
+        // else here rather than accept numeric strings or booleans via
+        // filter_var(FILTER_VALIDATE_INT) (#449).
+        $this->maxUnackedMessages = max(1, $this->requireIntOption('max_unacked_messages', $rawMaxUnackedMessages));
+        $this->batchSize = max(1, $this->requireIntOption('batch_size', $rawBatchSize));
 
         // The broker never delivers more than the prefetch, so a batch larger
         // than max_unacked_messages can never be filled: consume() blocks until
@@ -136,6 +146,19 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      * exactly as before the option existed.
      */
     private readonly int $maxBodyBytes;
+
+    private function requireIntOption(string $key, mixed $value): int
+    {
+        if (!is_int($value)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Option "%s" must be an integer, got "%s".',
+                $key,
+                get_debug_type($value),
+            ));
+        }
+
+        return $value;
+    }
 
     /**
      * @return list<string>

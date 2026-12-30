@@ -43,6 +43,9 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
     /** Normalized to int by validateFlags() */
     private readonly int $queueFlags;
 
+    /** Validated by the constructor; null means no single queue configured. */
+    private readonly ?string $queue;
+
     /**
      * Per-queue configuration in the shape validateQueues() proved: every
      * present key has been checked and narrowed.
@@ -74,14 +77,16 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      * types. The two `*_flags` options are normalized to int by
      * {@see validateFlags()} before the forbidden-bit guard, so a numeric
      * string cannot bypass it (#428). `queue_arguments` is checked by
-     * {@see validateArgumentTable()}.
+     * {@see validateArgumentTable()}. `queue` and `routing_key` must be
+     * strings when present, so direct construction or a custom factory gets
+     * the same readable error as {@see AmqpTransportFactory::create()} (#449).
      *
      * @param array{
      *     exchange?: mixed,
-     *     queue?: string,
+     *     queue?: mixed,
      *     queues?: mixed,
      *     exchange_type?: mixed,
-     *     routing_key?: string,
+     *     routing_key?: mixed,
      *     binding_keys?: mixed,
      *     binding_arguments?: mixed,
      *     queue_arguments?: mixed,
@@ -128,7 +133,21 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
         // A queue is only needed to declare consumer topology, so it is required
         // by declareQueues()/setup() rather than the constructor. A send-only
         // transport (auto_setup=false, never consumes) can be created without a
-        // dummy queue (#279).
+        // dummy queue (#279). Its type is checked here so direct construction
+        // fails with a readable InvalidArgumentException instead of a TypeError
+        // from setupSingleQueue() (#449).
+        if (array_key_exists('queue', $options)) {
+            $queue = $options['queue'];
+            if (!is_string($queue)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Option "queue" must be a string, got "%s".',
+                    get_debug_type($queue),
+                ));
+            }
+            $this->queue = $queue;
+        } else {
+            $this->queue = null;
+        }
 
         $this->queues = isset($options['queues'])
             ? $this->validateQueues($options['queues'])
@@ -138,9 +157,16 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
             ? $this->validateExchangeBindings($options['exchange_bindings'])
             : [];
 
+        $routingKey = array_key_exists('routing_key', $options) ? $options['routing_key'] : '';
+        if (!is_string($routingKey)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Option "routing_key" must be a string, got "%s".',
+                get_debug_type($routingKey),
+            ));
+        }
         $this->bindingKeys = isset($options['binding_keys'])
             ? $this->validateBindingKeys($options['binding_keys'])
-            : [($options['routing_key'] ?? '')];
+            : [$routingKey];
 
         $this->exchangeFlags = $this->validateFlags('exchange_flags', $options['exchange_flags'] ?? 0);
         $this->queueFlags = $this->validateFlags('queue_flags', $options['queue_flags'] ?? 0);
@@ -257,12 +283,11 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
             return;
         }
 
-        $queueName = $this->options['queue'] ?? null;
-        if ($queueName === null) {
+        if ($this->queue === null) {
             throw new \InvalidArgumentException('either queue or queues option is required to declare consumer topology');
         }
 
-        $this->setupSingleQueue($channel, $queueName);
+        $this->setupSingleQueue($channel, $this->queue);
     }
 
     private function setupSingleQueue(\AMQPChannel $channel, string $queueName): void
