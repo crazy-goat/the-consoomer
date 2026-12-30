@@ -136,7 +136,7 @@ class ThrowingSerializer implements SerializerInterface
 
     public function decode(array $encodedEnvelope): Envelope
     {
-        if ($this->inner instanceof SerializerInterface && str_starts_with((string) ($encodedEnvelope['body'] ?? ''), 'O:')) {
+        if ($this->inner instanceof SerializerInterface && str_starts_with($encodedEnvelope['body'], 'O:')) {
             return $this->inner->decode($encodedEnvelope);
         }
 

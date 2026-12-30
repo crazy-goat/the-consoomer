@@ -72,6 +72,6 @@ final class SendOnlyTransportTest extends TestCase
         }
 
         $this->assertCount(1, $received);
-        $this->assertSame('from send-only transport', $received[0]->getMessage()->content);
+        $this->assertSame('from send-only transport', $this->messageContent($received[0]));
     }
 }

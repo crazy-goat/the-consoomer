@@ -62,16 +62,13 @@ final class MultiQueueGetTest extends TestCase
         return $queues;
     }
 
-    /**
-     * @param array<string, mixed> $extra
-     */
-    private function createTransport(array $extra = []): TransportInterface
+    private function createTransport(): TransportInterface
     {
         $dsn = $this->buildDsn(self::EXCHANGE_NAME, $this->queueNames[0], ['timeout' => self::READ_TIMEOUT]);
 
         return AmqpTransportFactory::create(
             $dsn,
-            ['queues' => $this->queueOptions(), ...$extra],
+            ['queues' => $this->queueOptions()],
             new PhpSerializer(),
         );
     }

@@ -48,9 +48,7 @@ class AutoSetupTest extends TestCase
 
         $transport->send($envelope);
 
-        $messages = $transport->get();
-        $this->assertIsIterable($messages);
-        $messages = iterator_to_array($messages);
+        $messages = iterator_to_array($transport->get());
 
         $this->assertCount(1, $messages);
 

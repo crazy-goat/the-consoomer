@@ -54,7 +54,7 @@ class PublisherConfirmTest extends TestCase
 
         /** @var Envelope $receivedEnvelope */
         $receivedEnvelope = $messages[0];
-        $this->assertSame('Confirmed message', $receivedEnvelope->getMessage()->content);
+        $this->assertSame('Confirmed message', $this->messageContent($receivedEnvelope));
         $transport->ack($receivedEnvelope);
     }
 
@@ -83,7 +83,7 @@ class PublisherConfirmTest extends TestCase
 
         /** @var Envelope $receivedEnvelope */
         $receivedEnvelope = $messages[0];
-        $this->assertSame('Confirmed with retry', $receivedEnvelope->getMessage()->content);
+        $this->assertSame('Confirmed with retry', $this->messageContent($receivedEnvelope));
         $transport->ack($receivedEnvelope);
     }
 
@@ -109,7 +109,7 @@ class PublisherConfirmTest extends TestCase
 
         /** @var Envelope $receivedEnvelope */
         $receivedEnvelope = $messages[0];
-        $this->assertSame('No confirm message', $receivedEnvelope->getMessage()->content);
+        $this->assertSame('No confirm message', $this->messageContent($receivedEnvelope));
         $transport->ack($receivedEnvelope);
     }
 
@@ -145,7 +145,7 @@ class PublisherConfirmTest extends TestCase
         $deadline = microtime(true) + 10;
         while (count($received) < $count && microtime(true) < $deadline) {
             foreach ($transport->get() as $envelope) {
-                $received[] = $envelope->getMessage()->content;
+                $received[] = $this->messageContent($envelope);
                 $transport->ack($envelope);
             }
         }

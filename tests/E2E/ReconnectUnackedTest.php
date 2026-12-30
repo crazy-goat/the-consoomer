@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CrazyGoat\TheConsoomer\Tests\E2E;
 
 use CrazyGoat\TheConsoomer\AmqpReceivedStamp;
+use CrazyGoat\TheConsoomer\AmqpTransport;
 use CrazyGoat\TheConsoomer\AmqpTransportFactory;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
@@ -62,6 +63,7 @@ class ReconnectUnackedTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         // Publish one message.
         $testMessage = new \stdClass();
@@ -96,7 +98,7 @@ class ReconnectUnackedTest extends TestCase
         // A fresh get() on the new channel must redeliver the message.
         $redelivered = iterator_to_array($transport->get());
         $this->assertCount(1, $redelivered);
-        $this->assertSame('Survives reconnect', $redelivered[0]->getMessage()->content);
+        $this->assertSame('Survives reconnect', $this->messageContent($redelivered[0]));
 
         // The redelivered envelope is stamped with the new generation (> 0).
         $newStamp = $redelivered[0]->last(AmqpReceivedStamp::class);
@@ -126,6 +128,7 @@ class ReconnectUnackedTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         $testMessage = new \stdClass();
         $testMessage->content = 'Reject survives reconnect';
@@ -171,6 +174,7 @@ class ReconnectUnackedTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         $testMessage = new \stdClass();
         $testMessage->content = 'Fresh after reconnect';
@@ -182,7 +186,7 @@ class ReconnectUnackedTest extends TestCase
 
         $messages = iterator_to_array($transport->get());
         $this->assertCount(1, $messages);
-        $this->assertSame('Fresh after reconnect', $messages[0]->getMessage()->content);
+        $this->assertSame('Fresh after reconnect', $this->messageContent($messages[0]));
 
         $stamp = $messages[0]->last(AmqpReceivedStamp::class);
         $this->assertInstanceOf(AmqpReceivedStamp::class, $stamp);

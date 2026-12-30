@@ -316,7 +316,6 @@ class AmqpReceivedStampTest extends TestCase
         $stamp = $receivedEnvelope->last(AmqpReceivedStamp::class);
 
         $this->assertInstanceOf(AmqpReceivedStamp::class, $stamp);
-        $this->assertInstanceOf(\AMQPEnvelope::class, $stamp->getAmqpEnvelope());
         $this->assertStringContainsString('Test envelope access', $stamp->getAmqpEnvelope()->getBody());
 
         $transport->ack($receivedEnvelope);

@@ -58,6 +58,9 @@ class MessageCountTest extends TestCase
 
         $serializer = new PhpSerializer();
 
-        return AmqpTransportFactory::create($dsn, [], $serializer);
+        $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
+
+        return $transport;
     }
 }

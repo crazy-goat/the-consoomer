@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- PHPStan level 9 now analyses `tests/E2E` in addition to `src` and `tests/Unit`, with no baseline and no suppressed findings. The dead `excludePaths: tests/E2E` entry is removed. E2E helpers now declare the values they actually receive (for example `buildDsn()` options accept any scalar), assert the concrete `AmqpTransport` before calling `setup()`, `close()` or `getMessageCount()`, and check message types before reading dynamic properties (#421)
 - `AmqpTransportFactory::create()`/`createTransport()` now validate every option in the documented `AmqpOptions` shape at the factory boundary and throw `InvalidArgumentException` naming the option and the type it received, before any AMQP factory or connection is created. A misconfigured transport such as `exchange_flags => [1, 2]` now fails when the transport is created with a readable message instead of an opaque `TypeError` from private `InfrastructureSetup::resolveFlags()` (#428)
   - Unknown option keys are still accepted and passed through unchanged for custom `AmqpFactoryInterface` implementations
   - `exchange_type` is now declared `string|null` in `AmqpOptions`, matching the runtime where `null` means `direct` (#427)

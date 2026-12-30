@@ -85,7 +85,7 @@ final class DelayRoutingTest extends TestCase
             foreach ($transport->get() as $envelope) {
                 $queueName = $envelope->last(AmqpReceivedStamp::class)?->getQueueName();
                 if ($queueName !== null) {
-                    $received[$queueName][] = $envelope->getMessage()->content;
+                    $received[$queueName][] = $this->messageContent($envelope);
                 }
                 $transport->ack($envelope);
             }

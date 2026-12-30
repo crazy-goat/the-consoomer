@@ -88,7 +88,7 @@ class PublishReliabilityTest extends TestCase
         }
 
         $this->assertCount(1, $received, 'Message lost: the receiver did not re-declare topology after reconnect');
-        $this->assertSame('after reconnect with exchange deleted', $received[0]->getMessage()->content);
+        $this->assertSame('after reconnect with exchange deleted', $this->messageContent($received[0]));
     }
 
     /**
@@ -171,6 +171,6 @@ class PublishReliabilityTest extends TestCase
         }
 
         $this->assertCount(1, $received, 'Message lost after reconnect with retry and auto_setup');
-        $this->assertSame('after reconnect with retry', $received[0]->getMessage()->content);
+        $this->assertSame('after reconnect with retry', $this->messageContent($received[0]));
     }
 }
