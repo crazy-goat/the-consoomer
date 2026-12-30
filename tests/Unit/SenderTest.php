@@ -629,7 +629,7 @@ class SenderTest extends TestCase
 
         $channel = $this->createMock(\AMQPChannel::class);
         $channel->expects($this->once())->method('confirmSelect');
-        $channel->expects($this->once())->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channel, 5.0, 1);
 
         $this->connection
             ->expects($this->once())
@@ -659,6 +659,169 @@ class SenderTest extends TestCase
         $sender->send($envelope);
     }
 
+    /**
+     * #429: the confirm callback records the broker's ack per delivery tag and
+     * waitForConfirm() relies on that recorded result instead of the dropped
+     * basic.ack frame.
+     */
+    public function testSendRegistersConfirmCallbackAndUsesRecordedAck(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $this->expectConfirmCallbacks($channel, 5.0, 1);
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->expects($this->once())->method('updateActivity');
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $this->createSender($options)->send(new Envelope(new \stdClass()));
+    }
+
+    public function testSendFailsWhenRecordedConfirmIsNack(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $this->expectConfirmCallbacks($channel, 5.0, 1, nack: true);
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->expects($this->never())->method('updateActivity');
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $this->expectException(\AMQPException::class);
+        $this->expectExceptionMessage('Broker nacked published message (delivery tag 1)');
+
+        $this->createSender($options)->send(new Envelope(new \stdClass()));
+    }
+
+    public function testSendFailsWhenWaitForConfirmReturnsWithoutRecordedResult(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $this->expectConfirmCallbacks($channel, 5.0, 1, fireFrame: false);
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $this->expectException(\AMQPQueueException::class);
+        $this->expectExceptionMessage('Publisher confirm was not received from the broker.');
+
+        $this->createSender($options)->send(new Envelope(new \stdClass()));
+    }
+
+    public function testSendClearsRecordedConfirmsAfterWaitTimeout(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $ack = null;
+        $waits = 0;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback) use (&$ack): void {
+                $ack = $ackCallback;
+            },
+        );
+        $channel->expects($this->exactly(2))->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            static function () use (&$ack, &$waits): void {
+                ++$waits;
+                if ($waits === 1) {
+                    throw new \AMQPQueueException('Wait timeout exceed');
+                }
+
+                // The first publish timed out but its ack still arrived; the
+                // second publish must be matched against its own tag (2).
+                self::assertIsCallable($ack);
+                self::assertFalse($ack(2, false));
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->exactly(2))->method('publish');
+
+        $sender = $this->createSender($options);
+        try {
+            $sender->send(new Envelope(new \stdClass()));
+            $this->fail('Expected the timeout exception from the first publish.');
+        } catch (\AMQPQueueException $exception) {
+            $this->assertSame('Wait timeout exceed', $exception->getMessage());
+        }
+
+        $sender->send(new Envelope(new \stdClass()));
+    }
+
+    public function testRecordedMultipleAckConfirmsEarlierDeliveryTags(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $ack = null;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback) use (&$ack): void {
+                $ack = $ackCallback;
+            },
+        );
+        $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            static function () use (&$ack): void {
+                self::assertIsCallable($ack);
+                // A single multiple=true ack for tag 3 covers tags 1..3.
+                self::assertFalse($ack(3, true));
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $this->createSender($options)->send(new Envelope(new \stdClass()));
+    }
+
+    public function testRecordedNackWithRequeueNamesRequeueInException(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $nack = null;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback, ?callable $nackCallback = null) use (&$nack): void {
+                self::assertIsCallable($ackCallback);
+                $nack = $nackCallback;
+            },
+        );
+        $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            static function () use (&$nack): void {
+                self::assertIsCallable($nack);
+                self::assertFalse($nack(1, false, true));
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $this->expectException(\AMQPException::class);
+        $this->expectExceptionMessage('Broker nacked published message (delivery tag 1), requeue requested.');
+
+        $this->createSender($options)->send(new Envelope(new \stdClass()));
+    }
+
     public function testConfirmSelectCalledOncePerChannelAcrossMultiplePublishes(): void
     {
         $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
@@ -667,7 +830,7 @@ class SenderTest extends TestCase
         // confirm.select is a per-channel setting; it must be sent only once
         // even across many publishes on the same channel (#307).
         $channel->expects($this->once())->method('confirmSelect');
-        $channel->expects($this->exactly(3))->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channel, 5.0, 3);
 
         $this->connection
             ->method('getChannel')
@@ -701,11 +864,11 @@ class SenderTest extends TestCase
 
         $channelBefore = $this->createMock(\AMQPChannel::class);
         $channelBefore->expects($this->once())->method('confirmSelect');
-        $channelBefore->expects($this->once())->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channelBefore, 5.0, 1);
 
         $channelAfter = $this->createMock(\AMQPChannel::class);
         $channelAfter->expects($this->once())->method('confirmSelect');
-        $channelAfter->expects($this->once())->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channelAfter, 5.0, 1);
 
         // getChannel is called: 1) confirmChannel() in 1st send,
         // 2) connect() during reconnect, 3) confirmChannel() in 2nd send.
@@ -750,6 +913,7 @@ class SenderTest extends TestCase
 
         $channel = $this->createMock(\AMQPChannel::class);
         $channel->expects($this->never())->method('confirmSelect');
+        $channel->expects($this->never())->method('setConfirmCallback');
         $channel->expects($this->never())->method('waitForConfirm');
 
         $this->connection
@@ -785,6 +949,7 @@ class SenderTest extends TestCase
 
         $channel = $this->createMock(\AMQPChannel::class);
         $channel->expects($this->never())->method('confirmSelect');
+        $channel->expects($this->never())->method('setConfirmCallback');
         $channel->expects($this->never())->method('waitForConfirm');
 
         $this->connection
@@ -824,7 +989,7 @@ class SenderTest extends TestCase
 
         $channel = $this->createMock(\AMQPChannel::class);
         $channel->expects($this->once())->method('confirmSelect');
-        $channel->expects($this->once())->method('waitForConfirm')->with(0.0);
+        $this->expectConfirmCallbacks($channel, 0.0, 1);
 
         $this->connection->method('getChannel')->willReturn($channel);
 
@@ -866,7 +1031,7 @@ class SenderTest extends TestCase
         // confirm.select is a per-channel setting; it is sent only once even
         // when retry re-invokes the publish callback on the same channel (#307).
         $channel->expects($this->once())->method('confirmSelect');
-        $channel->expects($this->exactly(2))->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channel, 5.0, 2);
 
         $this->connection
             ->method('getChannel')
@@ -1213,7 +1378,7 @@ class SenderTest extends TestCase
         $channel = $this->createMock(\AMQPChannel::class);
 
         $channel->expects($this->once())->method('confirmSelect');
-        $channel->expects($this->once())->method('waitForConfirm')->with(5.0);
+        $this->expectConfirmCallbacks($channel, 5.0, 1);
 
         $this->connection
             ->method('checkHeartbeat')
@@ -2034,5 +2199,47 @@ class SenderTest extends TestCase
         $exchangeProperty->setValue($sender, $this->exchange);
 
         return $sender;
+    }
+
+    /**
+     * Makes an AMQPChannel mock behave like ext-amqp with a confirm callback
+     * registered (#429): waitForConfirm() invokes the ack or nack callback with
+     * the next delivery tag, and the callback's false return ends the wait.
+     */
+    private function expectConfirmCallbacks(
+        \AMQPChannel&MockObject $channel,
+        float $timeout,
+        int $waits,
+        bool $nack = false,
+        bool $returnTrue = false,
+        bool $fireFrame = true,
+    ): void {
+        $ack = null;
+        $nackCallback = null;
+        $tag = 0;
+
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback, ?callable $nackCb = null) use (&$ack, &$nackCallback): void {
+                $this->assertIsCallable($ackCallback);
+                $this->assertIsCallable($nackCb);
+                $ack = $ackCallback;
+                $nackCallback = $nackCb;
+            },
+        );
+
+        $channel->expects($this->exactly($waits))->method('waitForConfirm')->with($timeout)->willReturnCallback(
+            function () use (&$ack, &$nackCallback, &$tag, $nack, $fireFrame, $returnTrue): void {
+                if (!$fireFrame) {
+                    return;
+                }
+                ++$tag;
+                $callback = $nack ? $nackCallback : $ack;
+                $this->assertIsCallable($callback);
+                $result = $nack
+                    ? $callback($tag, false, false)
+                    : $callback($tag, false);
+                $this->assertSame($returnTrue, $result);
+            },
+        );
     }
 }

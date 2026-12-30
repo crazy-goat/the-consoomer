@@ -87,6 +87,36 @@ class PublisherConfirmTest extends TestCase
         $transport->ack($receivedEnvelope);
     }
 
+    /**
+     * With publisher_confirms enabled and confirm_timeout=0 (wait
+     * indefinitely), the confirm callback must stop waitForConfirm() as soon
+     * as the ack frame arrives (#429, #244).
+     */
+    public function testPublishWithConfirmsAndIndefiniteWaitDeliversMessage(): void
+    {
+        $dsn = $this->buildDsn(self::EXCHANGE_NAME, self::QUEUE_NAME, [
+            'publisher_confirms' => true,
+            'confirm_timeout' => 0,
+            'timeout' => 0.1,
+            'auto_setup' => false,
+        ]);
+
+        $serializer = new PhpSerializer();
+        $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+
+        $testMessage = new \stdClass();
+        $testMessage->content = 'Indefinite confirmed message';
+        $transport->send(new Envelope($testMessage));
+
+        $messages = iterator_to_array($transport->get());
+        $this->assertCount(1, $messages);
+
+        /** @var Envelope $receivedEnvelope */
+        $receivedEnvelope = $messages[0];
+        $this->assertSame('Indefinite confirmed message', $this->messageContent($receivedEnvelope));
+        $transport->ack($receivedEnvelope);
+    }
+
     public function testPublishWithoutConfirmsStillWorks(): void
     {
         $dsn = $this->buildDsn(self::EXCHANGE_NAME, self::QUEUE_NAME, [

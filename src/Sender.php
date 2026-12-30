@@ -74,6 +74,17 @@ final class Sender implements SenderInterface
      * publish (#307). Reset to null whenever the channel is lost (reconnect).
      */
     private ?\AMQPChannel $confirmedChannel = null;
+    /**
+     * Broker confirm results recorded by the AMQPChannel::setConfirmCallback()
+     * registered in confirmChannel(), keyed by delivery tag (#429).
+     *
+     * A basic.ack records true, a basic.nack records false. waitForConfirm()
+     * consumes the oldest tag after each publish; resetting $confirmedChannel
+     * on reconnect discards results from the lost channel.
+     *
+     * @var array<int, array{ack: bool, requeue: bool}>
+     */
+    private array $confirmResults = [];
     /** @var array<string, true> */
     private array $delayQueuesCreated = [];
     /**
@@ -219,6 +230,11 @@ final class Sender implements SenderInterface
      * (#307). On reconnect `ensureConnected()` resets `$confirmedChannel`, so
      * the next call re-enables confirms on the fresh channel.
      *
+     * Alongside confirmSelect(), this registers an AMQPChannel::setConfirmCallback()
+     * pair so every basic.ack/basic.nack frame is observed instead of emitting
+     * ext-amqp's "Unhandled basic.ack method" notice (#429). Both callbacks
+     * return false to end the waitForConfirm() loop after one frame.
+     *
      * @return \AMQPChannel|null The channel in confirm mode, or null when
      *                           confirms are disabled (`publisher_confirms` off)
      */
@@ -231,10 +247,86 @@ final class Sender implements SenderInterface
         $channel = $this->connection->getChannel();
         if ($this->confirmedChannel !== $channel) {
             $channel->confirmSelect();
+            $this->confirmResults = [];
+            $channel->setConfirmCallback(
+                function (int $deliveryTag, bool $multiple): bool {
+                    $this->recordConfirm($deliveryTag, $multiple, true, false);
+
+                    return false;
+                },
+                function (int $deliveryTag, bool $multiple, bool $requeue): bool {
+                    $this->recordConfirm($deliveryTag, $multiple, false, $requeue);
+
+                    return false;
+                },
+            );
             $this->confirmedChannel = $channel;
         }
 
         return $channel;
+    }
+
+    /**
+     * Records one broker confirm frame by delivery tag (#429).
+     *
+     * A confirm with multiple=true covers every earlier tag on the channel,
+     * so all recorded tags up to $deliveryTag get the same result.
+     */
+    private function recordConfirm(int $deliveryTag, bool $multiple, bool $ack, bool $requeue): void
+    {
+        if ($multiple) {
+            foreach (array_keys($this->confirmResults) as $tag) {
+                if ($tag <= $deliveryTag) {
+                    $this->confirmResults[$tag] = ['ack' => $ack, 'requeue' => $requeue];
+                }
+            }
+        }
+
+        $this->confirmResults[$deliveryTag] = ['ack' => $ack, 'requeue' => $requeue];
+        ksort($this->confirmResults);
+    }
+
+    /**
+     * Waits for the broker's confirm of a single publish and checks the result
+     * recorded by the callbacks registered in confirmChannel() (#429).
+     *
+     * A timeout is already a failure; recorded confirms from earlier publishes
+     * are discarded so they cannot be attributed to the next publish. A nack
+     * raises AMQPException so a broker-side rejection is never silently treated
+     * as a successful publish (with retry enabled it is retried as transient).
+     *
+     * @throws \AMQPQueueException When the wait times out or no confirm arrives
+     * @throws \AMQPException When the broker nacks the publish
+     */
+    private function awaitConfirm(?\AMQPChannel $channel): void
+    {
+        if (!$channel instanceof \AMQPChannel) {
+            return;
+        }
+
+        try {
+            $channel->waitForConfirm($this->confirmTimeout);
+        } catch (\AMQPQueueException $exception) {
+            $this->confirmResults = [];
+
+            throw $exception;
+        }
+
+        $deliveryTag = array_key_first($this->confirmResults);
+        if ($deliveryTag === null) {
+            throw new \AMQPQueueException('Publisher confirm was not received from the broker.');
+        }
+
+        $result = $this->confirmResults[$deliveryTag];
+        unset($this->confirmResults[$deliveryTag]);
+
+        if (!$result['ack']) {
+            throw new \AMQPException(sprintf(
+                'Broker nacked published message (delivery tag %d)%s.',
+                $deliveryTag,
+                $result['requeue'] ? ', requeue requested' : '',
+            ));
+        }
     }
 
     /**
@@ -353,7 +445,7 @@ final class Sender implements SenderInterface
                     $attributes,
                 );
 
-                $channel?->waitForConfirm($this->confirmTimeout);
+                $this->awaitConfirm($channel);
             };
         }
 
@@ -464,7 +556,7 @@ final class Sender implements SenderInterface
             $attributes,
         );
 
-        $channel?->waitForConfirm($this->confirmTimeout);
+        $this->awaitConfirm($channel);
     }
 
     /**
