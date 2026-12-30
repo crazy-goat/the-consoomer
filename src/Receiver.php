@@ -261,8 +261,14 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      * read timeout (not one per queue). Consumer topology is declared here when
      * `auto_setup` is enabled.
      *
+     * A failed poison-message reject aborts the get() cycle and propagates on
+     * both poison paths (#447): the original reject exception on the
+     * oversized-body path, and a MessageDecodingFailedException chaining the
+     * reject failure as getPrevious() on the decode-failure path.
+     *
      * @return list<Envelope> The collected messages (possibly empty)
      * @throws \AMQPException When the channel or queue rejects a declare, consume or basic-get
+     * @throws MessageDecodingFailedException When decoding fails and the poison message could not be rejected
      * @throws RetryExhaustedException When a poison-message reject exhausts retries (retry enabled)
      * @throws UnexpectedOperationException When a poison-message reject wraps a non-AMQP failure (retry enabled)
      */
@@ -318,7 +324,9 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
             // first queue drains until the global budget is met and later
             // queues each contribute at most one message (#204).
             $consumed = 0;
-            $callback = function (\AMQPEnvelope $message) use ($queueName, $queue, &$consumed, &$messages): bool {
+            /** @var \Throwable|null $callbackFailure Failure raised by our own poison handling, never swallowed by the consume() catch */
+            $callbackFailure = null;
+            $callback = function (\AMQPEnvelope $message) use ($queueName, $queue, &$consumed, &$messages, &$callbackFailure): bool {
                 // The delivery may belong to another queue's consumer on the
                 // shared channel; attribute it to the queue that actually owns
                 // the consumer (#309).
@@ -333,7 +341,16 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                     // an oversized body never reaches the serializer (memory
                     // pressure DoS).
                     if ($this->maxBodyBytes > 0 && \strlen($body) > $this->maxBodyBytes) {
-                        $this->rejectPoisonMessage($resolvedQueue, $resolvedQueueName, $message->getDeliveryTag());
+                        try {
+                            $this->rejectPoisonMessage($resolvedQueue, $resolvedQueueName, $message->getDeliveryTag());
+                        } catch (\Throwable $e) {
+                            // A reject failure is often an AMQPException, which
+                            // get()'s consume() catch would otherwise swallow.
+                            // Record it so the cycle always aborts (#447).
+                            $callbackFailure = $e;
+
+                            throw $e;
+                        }
                         ++$consumed;
 
                         return $consumed < $this->perQueueBudget()
@@ -347,12 +364,26 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                 } catch (MessageDecodingFailedException $e) {
                     try {
                         $this->rejectPoisonMessage($resolvedQueue, $resolvedQueueName, $message->getDeliveryTag());
-                    } catch (\Throwable) {
+                    } catch (\Throwable $rejectFailure) {
                         // The poison message could not be taken off the queue
-                        // (broken channel / retries exhausted) — rethrow the
-                        // decode failure so the problem stays visible instead
-                        // of silently looping on broker redelivery.
-                        throw $e;
+                        // (broken channel / retries exhausted). Keep the
+                        // documented MessageDecodingFailedException on the
+                        // decode path, but chain the reject failure and name
+                        // the queue so the diagnostic is not lost (#447).
+                        $decodingFailure = new MessageDecodingFailedException(
+                            sprintf(
+                                '%s (could not reject poison message from queue "%s": %s)',
+                                $e->getMessage(),
+                                $resolvedQueueName,
+                                $rejectFailure->getMessage(),
+                            ),
+                            $e->getCode(),
+                            $rejectFailure,
+                            $e->encodedEnvelope,
+                        );
+                        $callbackFailure = $decodingFailure;
+
+                        throw $decodingFailure;
                     }
 
                     // Poison message rejected (dropped or dead-lettered per
@@ -416,6 +447,14 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                 if ($previousReadTimeout !== null) {
                     $this->restoreReadTimeout($previousReadTimeout);
                 }
+            }
+
+            // consume() throws AMQPException on idle timeouts and broken
+            // channels, so an AMQP reject failure raised inside the callback
+            // was caught above and would otherwise be silently dropped.
+            // Propagate it to honour the shared poison-reject policy (#447).
+            if ($callbackFailure instanceof \Throwable) {
+                throw $callbackFailure;
             }
         }
 
@@ -511,11 +550,12 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
     /**
      * Rejects a poison message (one whose body could not be decoded or exceeded
      * max_body_bytes) using the configured retry wrapper when available,
-     * consistent with {@see reject()}. Intended for best-effort use inside the
-     * consume callback: callers should always rethrow the original
-     * MessageDecodingFailedException afterwards.
+     * consistent with {@see reject()}. A failed reject aborts the get() cycle
+     * and propagates: see {@see get()} for the error policy on both poison
+     * paths (#447).
      *
      * @throws \InvalidArgumentException When the envelope carries no AMQP delivery tag
+     * @throws \Throwable When the broker reject or the configured retry wrapper fails
      */
     private function rejectPoisonMessage(\AMQPQueue $queue, string $queueName, ?int $deliveryTag): void
     {

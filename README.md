@@ -361,9 +361,14 @@ path (#288):
   memory pressure. Set `max_body_bytes: 0` to disable the guard.
 - **Poison-pill containment** — when the serializer rejects a body (raises
   `MessageDecodingFailedException`), the offending message is rejected (dropped or
-  dead-lettered per broker policy) and the current batch keeps flowing. If the message
-  cannot even be rejected (broken channel), the decode failure propagates so the problem
-  stays visible instead of looping silently on broker redelivery.
+  dead-lettered per broker policy) and the current batch keeps flowing.
+- **Failed poison reject (both guards)** — if `reject()` fails for an oversized body
+  or an undecodable body (broken channel, or an envelope with no delivery tag), the
+  `get()` cycle aborts and the failure propagates so the problem stays visible instead
+  of looping silently on broker redelivery. On the oversized-body path the original
+  reject exception propagates; on the decode-failure path `MessageDecodingFailedException`
+  still propagates, names the queue and the reject cause, and chains the reject failure
+  as `getPrevious()`.
 
 > **Warning: do not use `PhpSerializer` with untrusted publishers.**
 > Symfony's `PhpSerializer` runs `unserialize()` on the raw body. That is PHP object
