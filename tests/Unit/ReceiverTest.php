@@ -95,6 +95,23 @@ class ReceiverTest extends TestCase
         return $receiver;
     }
 
+    /**
+     * Symfony 8.0 added a fourth $encodedEnvelope argument to
+     * MessageDecodingFailedException; Symfony 6.4/7.4 accept only three (#447).
+     *
+     * @param array<string, mixed> $encodedEnvelope
+     */
+    private function createDecodingFailure(string $message, int $code = 0, array $encodedEnvelope = []): MessageDecodingFailedException
+    {
+        $arguments = [$message, $code, null];
+        $reflection = new \ReflectionClass(MessageDecodingFailedException::class);
+        if (($reflection->getConstructor()?->getNumberOfParameters() ?? 0) >= 4) {
+            $arguments[] = $encodedEnvelope;
+        }
+
+        return $reflection->newInstanceArgs($arguments);
+    }
+
     public function testGetCallsSetupFirst(): void
     {
         $setup = $this->createMock(InfrastructureSetupInterface::class);
@@ -1868,6 +1885,57 @@ class ReceiverTest extends TestCase
         $receiver->get();
     }
 
+    public function testGetPreservesRejectFailureOnDecodeFailure(): void
+    {
+        $options = ['queue' => 'test_queue'];
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getBody')->willReturn('not-json');
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(99);
+
+        $decodeFailure = $this->createDecodingFailure('Cannot decode message', 42, ['body' => 'not-json']);
+        $rejectFailure = new \AMQPChannelException('Channel closed');
+
+        $this->serializer
+            ->expects($this->once())
+            ->method('decode')
+            ->with(['body' => 'not-json', 'headers' => []])
+            ->willThrowException($decodeFailure);
+
+        $receiver = $this->createReceiverWithQueue($options);
+
+        $this->queue
+            ->expects($this->once())
+            ->method('consume')
+            ->willReturnCallback(function (?callable $callback, int $flags, ?string $consumerTag) use ($amqpEnvelope): void {
+                if ($flags === AMQP_JUST_CONSUME && $callback !== null) {
+                    $callback($amqpEnvelope);
+                }
+            });
+
+        $this->queue
+            ->expects($this->once())
+            ->method('reject')
+            ->with(99)
+            ->willThrowException($rejectFailure);
+
+        $this->queue->method('getConsumerTag')->willReturn('test_tag');
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+
+        try {
+            $receiver->get();
+            $this->fail('A failed poison reject must abort the get() cycle');
+        } catch (MessageDecodingFailedException $e) {
+            $this->assertSame('Cannot decode message (could not reject poison message from queue "test_queue": Channel closed)', $e->getMessage());
+            $this->assertSame(42, $e->getCode());
+            $failureReflection = new \ReflectionObject($e);
+            if ($failureReflection->hasProperty('encodedEnvelope')) {
+                $this->assertSame(['body' => 'not-json'], $failureReflection->getProperty('encodedEnvelope')->getValue($e));
+            }
+            $this->assertSame($rejectFailure, $e->getPrevious());
+        }
+    }
+
     public function testGetRejectsPoisonMessageViaRetryWhenConfigured(): void
     {
         $options = ['queue' => 'test_queue'];
@@ -2001,6 +2069,41 @@ class ReceiverTest extends TestCase
         $this->connection->expects($this->atLeastOnce())->method('updateActivity');
 
         $this->assertSame([], iterator_to_array($receiver->get()));
+    }
+
+    public function testGetPropagatesRejectFailureForOversizedBody(): void
+    {
+        $options = ['queue' => 'test_queue', 'max_body_bytes' => 10];
+
+        $amqpEnvelope = $this->createMock(\AMQPEnvelope::class);
+        $amqpEnvelope->method('getBody')->willReturn('12345678901');
+        $amqpEnvelope->method('getDeliveryTag')->willReturn(7);
+
+        $this->serializer->expects($this->never())->method('decode');
+
+        $receiver = $this->createReceiverWithQueue($options);
+
+        $this->queue
+            ->expects($this->once())
+            ->method('consume')
+            ->willReturnCallback(function (?callable $callback, int $flags, ?string $consumerTag) use ($amqpEnvelope): void {
+                if ($flags === AMQP_JUST_CONSUME && $callback !== null) {
+                    $callback($amqpEnvelope);
+                }
+            });
+
+        $rejectFailure = new \AMQPChannelException('Channel closed');
+        $this->queue->expects($this->once())->method('reject')->with(7)->willThrowException($rejectFailure);
+        $this->queue->method('getConsumerTag')->willReturn('test_tag');
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+
+        // The reject failure is an AMQPException, so get()'s consume-time
+        // catch must not swallow it: a failed reject aborts the cycle on the
+        // oversized-body path as it does on the decode-failure path (#447).
+        $this->expectException(\AMQPChannelException::class);
+        $this->expectExceptionMessage('Channel closed');
+
+        $receiver->get();
     }
 
     /**

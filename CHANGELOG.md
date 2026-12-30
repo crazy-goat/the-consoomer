@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- A failed poison-message reject now follows one policy on both the decode-failure and oversized-body paths in `Receiver::get()`: the cycle aborts and the reject failure stays visible. On the decode path, `MessageDecodingFailedException` now names the queue and the reject cause and chains the reject failure via `getPrevious()` instead of discarding it. On the oversized-body path, a reject failure that is an `AMQPException` is no longer swallowed by the `consume()` handler (#447)
 - `DsnParser::describeValue()` now returns the raw string only for strings and `get_debug_type()` for every other value, matching `InfrastructureSetup::validateExchangeType()`. An invalid boolean `exchange_type` (for example `?exchange_type=true`) now reports `Invalid exchange_type "bool"` instead of `"1"` or `""` (#444)
 
 ## [v0.8.0] - 2026-12-30
