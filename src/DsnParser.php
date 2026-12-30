@@ -457,7 +457,10 @@ final class DsnParser
 
     private function describeValue(mixed $value): string
     {
-        return is_scalar($value) ? (string) $value : get_debug_type($value);
+        // Only strings are shown verbatim; casting a bool to string yields "1"
+        // or "", which hides the actual type. This matches
+        // InfrastructureSetup::validateExchangeType().
+        return is_string($value) ? $value : get_debug_type($value);
     }
 
     /**

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `DsnParser::describeValue()` now returns the raw string only for strings and `get_debug_type()` for every other value, matching `InfrastructureSetup::validateExchangeType()`. An invalid boolean `exchange_type` (for example `?exchange_type=true`) now reports `Invalid exchange_type "bool"` instead of `"1"` or `""` (#444)
+
 ## [v0.8.0] - 2026-12-30
 
 ### Changed
