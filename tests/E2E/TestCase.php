@@ -62,6 +62,10 @@ abstract class TestCase extends BaseTestCase
 
     protected function purgeQueue(string $name): void
     {
+        if (!$this->hasChannel()) {
+            return;
+        }
+
         $queue = new \AMQPQueue($this->channel);
         $queue->setName($name);
         $queue->purge();
@@ -69,6 +73,10 @@ abstract class TestCase extends BaseTestCase
 
     protected function deleteQueue(string $name): void
     {
+        if (!$this->hasChannel()) {
+            return;
+        }
+
         $queue = new \AMQPQueue($this->channel);
         $queue->setName($name);
         $queue->delete();
@@ -76,9 +84,21 @@ abstract class TestCase extends BaseTestCase
 
     protected function deleteExchange(string $name): void
     {
+        if (!$this->hasChannel()) {
+            return;
+        }
+
         $exchange = new \AMQPExchange($this->channel);
         $exchange->setName($name);
         $exchange->delete();
+    }
+
+    /**
+     * TearDown cleanup can run after setUp() failed before $channel was created.
+     */
+    protected function hasChannel(): bool
+    {
+        return isset($this->channel);
     }
 
     protected function publishMessage(string $exchangeName, string $body, string $routingKey = ''): void
