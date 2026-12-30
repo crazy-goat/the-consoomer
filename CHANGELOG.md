@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-30
+
 ### Fixed
 - E2E `tearDown()` cleanup no longer hides an early `setUp()` failure behind `Error: Typed property ...::$channel must not be accessed before initialization`. `TestCase` cleanup helpers (`purgeQueue()`, `deleteQueue()`, `deleteExchange()`) now check `hasChannel()` before using `$channel`, so a broken broker connection surfaces its original `AMQPConnectionException`. Normal cleanup still removes queues and exchanges; regression tests cover both paths (#453)
 - Mandatory publishes with no matching route no longer emit ext-amqp's "Unhandled basic.return method from server received" notice or break publisher confirm waiting (#457). `Sender::confirmChannel()` now registers `AMQPChannel::setReturnCallback()` alongside the confirm callbacks; the callback records the returned reply code, text, exchange, routing key and body size and returns `true` so `waitForConfirm()` continues to the broker's `basic.ack`. Each returned message is then reported explicitly as a PSR-3 warning when a logger is wired (wired through `AmqpTransportFactory::create()`), or as an `E_USER_WARNING` otherwise. Existing nack and timeout handling is unchanged; as documented for #429, a late confirm that arrives during the next `waitForConfirm()` after a timeout can still be consumed as the next publish's result because ext-amqp does not expose the publish delivery tag
@@ -10,6 +12,7 @@
 - `DsnParser::describeValue()` now returns the raw string only for strings and `get_debug_type()` for every other value, matching `InfrastructureSetup::validateExchangeType()`. An invalid boolean `exchange_type` (for example `?exchange_type=true`) now reports `Invalid exchange_type "bool"` instead of `"1"` or `""` (#444)
 
 ### Changed
+- The test suite no longer depends on wall-clock timing in `ConnectionRetryTest` and `CircuitBreakerTest` (#455), `SenderTest::testRecordedMultipleAckConfirmsEarlierDeliveryTags()` now genuinely exercises the `multiple=true` confirm loop (#460), and PHPUnit now sets `failOnNotice="true"` and `displayDetailsOnTestsThatTriggerNotices="true"` so ext-amqp callback notices fail CI (#458)
 - `Sender` now clears all per-channel state through one `resetConnectionState()` helper on both reconnect paths (heartbeat-stale and mid-retry), including the confirm/return buffers added in #429 and #457; the stale `confirm_timeout > 0` comment now describes `publisher_confirms` and `awaitConfirm()` (#459)
 - Option type kinds and forbidden exchange/queue flag bits now have one source of truth in `OptionValidator` shared by `AmqpTransportFactory`, `DsnParser`, `InfrastructureSetup` and `Receiver` (#450). Reflection tests fail when a class redeclares a type list or the forbidden-flag constant, or when `OptionValidator::OPTION_TYPES` drifts from the documented `AmqpOptions` contract
 - `DsnParser` now coerces DSN query values per option kind: string options such as `queue`, `routing_key`, `default_publish_routing_key` and `ssl_cert` keep literal `true` and numeric strings (so `?queue=true` selects the queue named "true" and `?queue=123` selects "123"); `?exchange_type=true` now reports `Invalid exchange_type "true"` while programmatic booleans and `validateOptions()` still report `"bool"` (#444). AMQP field values in `queue_arguments` keep numeric/boolean coercion
