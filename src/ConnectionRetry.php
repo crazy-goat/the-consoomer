@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CrazyGoat\TheConsoomer;
 
 use CrazyGoat\TheConsoomer\Clock\SystemClock;
+use CrazyGoat\TheConsoomer\Clock\SystemSleeper;
 use CrazyGoat\TheConsoomer\Exception\CircuitBreakerOpenException;
 use CrazyGoat\TheConsoomer\Exception\RetryExhaustedException;
 use CrazyGoat\TheConsoomer\Exception\UnexpectedOperationException;
@@ -110,6 +111,7 @@ final class ConnectionRetry implements ConnectionRetryInterface
      * @param int                    $retryCircuitBreakerSuccessThreshold Successes to close circuit
      * @param LoggerInterface|null   $logger                            Logger instance
      * @param ClockInterface|null    $clock                             Clock for time tracking
+     * @param SleeperInterface       $sleeper                           Sleeper for retry delays
      */
     public function __construct(
         private readonly int $maxAttempts = 3,
@@ -123,6 +125,7 @@ final class ConnectionRetry implements ConnectionRetryInterface
         private readonly int $retryCircuitBreakerSuccessThreshold = 2,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?ClockInterface $clock = new SystemClock(),
+        private readonly SleeperInterface $sleeper = new SystemSleeper(),
     ) {
         if ($this->maxAttempts < 1) {
             throw new \InvalidArgumentException(sprintf(
@@ -237,7 +240,7 @@ final class ConnectionRetry implements ConnectionRetryInterface
                     'error' => $exception->getMessage(),
                 ]);
 
-                usleep($delay);
+                $this->sleeper->sleep($delay);
             } catch (\Throwable $exception) {
                 $this->logger?->warning('Non-AMQP exception during retry', [
                     'error' => $exception->getMessage(),
