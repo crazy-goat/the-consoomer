@@ -96,7 +96,7 @@ class ReceiverTest extends TestCase
     }
 
     /**
-     * Symfony 8.0 added a fourth $encodedEnvelope argument to
+     * Symfony 8.1 added a fourth $encodedEnvelope argument to
      * MessageDecodingFailedException; Symfony 6.4/7.4 accept only three (#447).
      *
      * @param array<string, mixed> $encodedEnvelope
