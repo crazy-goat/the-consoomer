@@ -638,14 +638,14 @@ class ConnectionRetryTest extends TestCase
 
     public function testExponentialBackoff(): void
     {
+        $sleeper = new RecordingSleeper();
         $retry = new ConnectionRetry(
             maxAttempts: 3,
             retryDelay: 100000,
             retryBackoff: true,
             retryJitter: false,
+            sleeper: $sleeper,
         );
-
-        $startTime = microtime(true);
 
         try {
             $retry->withRetry(function (): never {
@@ -654,10 +654,7 @@ class ConnectionRetryTest extends TestCase
         } catch (RetryExhaustedException) {
         }
 
-        $totalTime = (microtime(true) - $startTime) * 1000000;
-
-        $expectedBaseDelay = 100000;
-        $this->assertGreaterThan($expectedBaseDelay * 1.5, $totalTime);
+        $this->assertSame([100000, 200000], $sleeper->delays());
     }
 
     /**

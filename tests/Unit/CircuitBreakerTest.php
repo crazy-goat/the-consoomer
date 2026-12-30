@@ -52,10 +52,12 @@ class CircuitBreakerTest extends TestCase
 
     public function testTransitionsToClosedAfterSuccessThresholdInHalfOpen(): void
     {
+        $clock = new FrozenClock(new \DateTimeImmutable('2025-01-15 10:00:00'), 0.0);
         $cb = new CircuitBreaker(
             threshold: 1,
             timeout: 1,
             successThreshold: 2,
+            clock: $clock,
         );
 
         // Record the state at each step and assert the whole transition sequence in
@@ -68,7 +70,7 @@ class CircuitBreakerTest extends TestCase
         $cb->recordFailure();
         $states[] = $cb->getState();
 
-        usleep(1100000);
+        $clock->advance(2);
 
         $this->assertTrue($cb->acquire());
         $states[] = $cb->getState();
@@ -113,14 +115,16 @@ class CircuitBreakerTest extends TestCase
 
     public function testCustomSuccessThresholdRequiresMoreSuccesses(): void
     {
+        $clock = new FrozenClock(new \DateTimeImmutable('2025-01-15 10:00:00'), 0.0);
         $cb = new CircuitBreaker(
             threshold: 1,
             timeout: 1,
             successThreshold: 3,
+            clock: $clock,
         );
 
         $cb->recordFailure();
-        usleep(1100000);
+        $clock->advance(2);
 
         $cb->acquire();
         $this->assertSame(CircuitState::HALF_OPEN, $cb->getState());
