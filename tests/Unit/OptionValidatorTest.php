@@ -59,6 +59,55 @@ class OptionValidatorTest extends TestCase
         yield 'Receiver' => [Receiver::class];
     }
 
+    /**
+     * Programmatic bool options accept the same values as the DSN path
+     * (validateDsnOption): true, false, 0 and 1, nothing else (#484).
+     */
+    public function testBoolOptionsAcceptOnlyTrueFalseZeroAndOne(): void
+    {
+        foreach (OptionValidator::OPTION_TYPES as $option => $kind) {
+            if ($kind !== 'bool') {
+                continue;
+            }
+            foreach ([true, false, 0, 1] as $value) {
+                OptionValidator::validate([$option => $value]);
+                OptionValidator::validateDsnOption($option, $value);
+            }
+            foreach ([2, 42, -1] as $value) {
+                foreach (['validate', 'validateDsnOption'] as $entry) {
+                    try {
+                        if ($entry === 'validate') {
+                            OptionValidator::validate([$option => $value]);
+                        } else {
+                            OptionValidator::validateDsnOption($option, $value);
+                        }
+                        $this->fail(sprintf('%s accepted %s => %d', $entry, $option, $value));
+                    } catch (\InvalidArgumentException $e) {
+                        $this->assertStringContainsString(sprintf('"%s" must be a boolean', $option), $e->getMessage());
+                    }
+                }
+            }
+        }
+    }
+
+    public function testBoolLikeOptionsKeepTheirAcceptedValues(): void
+    {
+        foreach (OptionValidator::OPTION_TYPES as $option => $kind) {
+            if ($kind !== 'bool_like') {
+                continue;
+            }
+            foreach ([true, false, 0, 1, 'true', 'false', 'yes', 'no', 'on', 'off'] as $value) {
+                OptionValidator::validate([$option => $value]);
+            }
+            try {
+                OptionValidator::validate([$option => 2]);
+                $this->fail(sprintf('validate accepted %s => 2', $option));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString(sprintf('"%s" must be a boolean', $option), $e->getMessage());
+            }
+        }
+    }
+
     public function testOptionTypesKindsAreKnown(): void
     {
         $kinds = [

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- Programmatic bool options (`durable`, `ssl`, `retry`, ...) no longer accept any int: `OptionValidator::requireBool()` now accepts only `true`, `false`, `0` and `1`, matching DSN validation, so `['durable' => 2]` and `['ssl' => 42]` throw `InvalidArgumentException` at the factory boundary instead of being read as truthy (#484)
+
 ## [v0.9.0] - 2026-12-30
 
 ### Fixed
