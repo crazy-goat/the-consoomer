@@ -15,7 +15,7 @@
 - Direct construction now enforces the same strict option types as the factory boundary: `InfrastructureSetup` reports the option name and `get_debug_type()` for a missing, null or non-string `exchange` and refuses non-boolean `durable` values such as `'false'`; `Receiver` refuses booleans and numeric strings for `max_body_bytes` with strict `is_int()` (#450)
 
 ### Documentation
-- README `exchange_flags` and `queue_flags` now use `AMQP_PASSIVE` as the example and state that `AMQP_EXCLUSIVE` and `AMQP_AUTODELETE` are refused; a regression test validates every documented flag example against `OptionValidator::requireFlags()` (#451)
+- README `exchange_flags` and `queue_flags` now use `AMQP_DURABLE` as the example, state that `AMQP_EXCLUSIVE` and `AMQP_AUTODELETE` are refused, and note that `AMQP_PASSIVE` turns declaration into an existence check; a regression test validates every documented flag example against `OptionValidator::requireFlags()` (#451)
 
 ## [v0.8.0] - 2026-12-30
 

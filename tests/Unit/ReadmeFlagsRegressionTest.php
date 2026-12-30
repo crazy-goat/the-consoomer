@@ -32,6 +32,11 @@ class ReadmeFlagsRegressionTest extends TestCase
                 $flag = constant($flagName);
                 self::assertIsInt($flag);
                 self::assertSame($flag, OptionValidator::requireFlags($matches[1], $flag));
+                self::assertSame(
+                    0,
+                    $flag & (OptionValidator::FORBIDDEN_FLAGS | \AMQP_PASSIVE),
+                    'Documented flag example must not be forbidden or turn declaration into a passive existence check',
+                );
                 $documentedRows[] = $matches[1];
             }
         }
@@ -48,5 +53,6 @@ class ReadmeFlagsRegressionTest extends TestCase
             '/`AMQP_EXCLUSIVE` and `AMQP_AUTODELETE` are refused/',
             $readme,
         );
+        self::assertStringContainsString('`AMQP_PASSIVE` turns declaration into an existence check', $readme);
     }
 }
