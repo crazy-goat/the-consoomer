@@ -161,6 +161,31 @@ class DsnParserTest extends TestCase
         $parser->parse('amqp-consoomer://guest:guest@localhost:5672/%2f/my_exchange?exchange_type=invalid');
     }
 
+    /**
+     * normalizeValue() turns 'true'/'false' into booleans, so the error must
+     * describe the type ("bool") instead of the string cast ("1" / "").
+     */
+    #[DataProvider('booleanExchangeTypeProvider')]
+    public function testParseInvalidBooleanExchangeTypeReportsBool(string $dsnValue): void
+    {
+        $parser = new DsnParser();
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid exchange_type "bool". Valid types are: direct, fanout, topic, headers');
+        $parser->parse(sprintf(
+            'amqp-consoomer://guest:guest@localhost:5672/%%2f/my_exchange?exchange_type=%s',
+            $dsnValue,
+        ));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function booleanExchangeTypeProvider(): iterable
+    {
+        yield 'true' => ['true'];
+        yield 'false' => ['false'];
+    }
+
     public function testValidatesOptionsAutomaticallyForValidExchangeType(): void
     {
         $parser = new DsnParser();
@@ -655,6 +680,64 @@ class DsnParserTest extends TestCase
             'exchange' => 'my_exchange',
             'exchange_type' => 'invalid',
         ]));
+    }
+
+    /**
+     * validateOptions() delegates to validateParsedOptions() and returns false
+     * on InvalidArgumentException, so invoke the shared validator directly to
+     * check the message it builds for booleans and strings.
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('invalidExchangeTypeProvider')]
+    public function testValidateParsedOptionsReportsInvalidExchangeTypeValue(array $options, string $expectedDescription): void
+    {
+        $parser = new DsnParser();
+        $method = new \ReflectionMethod(DsnParser::class, 'validateParsedOptions');
+
+        try {
+            $method->invoke($parser, $options);
+            $this->fail('Expected InvalidArgumentException for invalid exchange_type');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString(
+                sprintf('Invalid exchange_type "%s".', $expectedDescription),
+                $exception->getMessage(),
+            );
+            $this->assertStringNotContainsString('"1"', $exception->getMessage());
+        }
+    }
+
+    public function testValidateOptionsReturnsFalseForBooleanExchangeType(): void
+    {
+        $parser = new DsnParser();
+        $this->assertFalse($this->validateOptionsSuppressed($parser, [
+            'host' => 'localhost',
+            'port' => 5672,
+            'user' => 'guest',
+            'password' => 'guest',
+            'vhost' => '/',
+            'exchange' => 'my_exchange',
+            'exchange_type' => true,
+        ]));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidExchangeTypeProvider(): iterable
+    {
+        $baseOptions = [
+            'host' => 'localhost',
+            'port' => 5672,
+            'user' => 'guest',
+            'password' => 'guest',
+            'vhost' => '/',
+            'exchange' => 'my_exchange',
+        ];
+
+        yield 'true' => [$baseOptions + ['exchange_type' => true], 'bool'];
+        yield 'false' => [$baseOptions + ['exchange_type' => false], 'bool'];
+        yield 'string' => [$baseOptions + ['exchange_type' => 'topci'], 'topci'];
     }
 
     public function testValidateOptionsReturnsTrueForValidExchangeType(): void
