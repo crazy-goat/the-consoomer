@@ -80,8 +80,8 @@ final class Sender implements SenderInterface
      * registered in confirmChannel(), keyed by delivery tag (#429).
      *
      * A basic.ack records true, a basic.nack records false. waitForConfirm()
-     * consumes the oldest tag after each publish; resetting $confirmedChannel
-     * on reconnect discards results from the lost channel.
+     * consumes the oldest tag after each publish; resetConnectionState()
+     * discards results from the lost channel on reconnect.
      *
      * @var array<int, array{ack: bool, requeue: bool}>
      */
@@ -212,14 +212,35 @@ final class Sender implements SenderInterface
     }
 
     /**
+     * Clears all state tied to the lost channel after a reconnect (#459).
+     *
+     * Both reconnect paths in send() call this helper so that any new
+     * per-channel state is reset in one place. The confirm/return buffers
+     * are also cleared here: confirmChannel() clears them when it sees a new
+     * channel, but clearing them at reconnect keeps the reset complete even
+     * before the next publish or when publisher confirms are disabled.
+     */
+    private function resetConnectionState(): void
+    {
+        $this->exchange = null;
+        $this->delayExchange = null;
+        $this->delayQueuesCreated = [];
+        $this->delayQueueBindings = [];
+        $this->confirmedChannel = null;
+        $this->confirmResults = [];
+        $this->returnedMessages = [];
+    }
+
+    /**
      * Checks connection heartbeat and reconnects if stale.
      *
-     * On reconnect the channel is lost, so the exchange object, confirm-mode
-     * cache, and delay-queue cache are reset. The setup flag is only reset when
-     * the `redeclare_on_reconnect` option is enabled (default false): durable
-     * topology survives a disconnect, so re-declaring it on every reconnect is
-     * unnecessary work. Enable the option when an operator may delete the
-     * topology while the worker is connected (#308, #273).
+     * On reconnect the channel is lost, so resetConnectionState() clears the
+     * exchange objects, confirm-mode state and delay-queue cache. The setup
+     * flag is only reset when the `redeclare_on_reconnect` option is enabled
+     * (default false): durable topology survives a disconnect, so
+     * re-declaring it on every reconnect is unnecessary work. Enable the
+     * option when an operator may delete the topology while the worker is
+     * connected (#308, #273).
      */
     private function ensureConnected(): void
     {
@@ -228,11 +249,7 @@ final class Sender implements SenderInterface
             if ($this->redeclareOnReconnect) {
                 $this->setup->resetSetup();
             }
-            $this->exchange = null;
-            $this->delayExchange = null;
-            $this->delayQueuesCreated = [];
-            $this->delayQueueBindings = [];
-            $this->confirmedChannel = null;
+            $this->resetConnectionState();
             $this->connect();
         }
     }
@@ -242,8 +259,9 @@ final class Sender implements SenderInterface
      *
      * `confirm.select` is a per-channel setting that persists for the channel
      * lifetime, so it is sent only once per channel — not on every publish
-     * (#307). On reconnect `ensureConnected()` resets `$confirmedChannel`, so
-     * the next call re-enables confirms on the fresh channel.
+     * (#307). On reconnect `resetConnectionState()` resets
+     * `$confirmedChannel`, so the next call re-enables confirms on the fresh
+     * channel.
      *
      * Alongside confirmSelect(), this registers an AMQPChannel::setConfirmCallback()
      * pair so every basic.ack/basic.nack frame is observed instead of emitting
@@ -550,8 +568,9 @@ final class Sender implements SenderInterface
                 // missing. The retry wrapper would never see an exception and
                 // the message would silently evaporate. Guard the send path
                 // with an explicit connection check so retry has an error
-                // signal to act on (#273). Confirms (confirm_timeout > 0)
-                // surface broker-side rejects via waitForConfirm(), but the
+                // signal to act on (#273). When publisher_confirms is enabled,
+                // awaitConfirm() surfaces broker-side rejects (waiting
+                // indefinitely when confirm_timeout is 0, #244), but the
                 // connection check still catches total broker outages that
                 // would otherwise be swallowed before the confirm wait.
                 if (!$this->connection->isConnected()) {
@@ -559,11 +578,7 @@ final class Sender implements SenderInterface
                     if ($this->redeclareOnReconnect) {
                         $this->setup->resetSetup();
                     }
-                    $this->exchange = null;
-                    $this->delayExchange = null;
-                    $this->delayQueuesCreated = [];
-                    $this->delayQueueBindings = [];
-                    $this->confirmedChannel = null;
+                    $this->resetConnectionState();
                     $this->connect();
 
                     // The pre-retry setupExchange() ran before this reconnect,

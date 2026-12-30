@@ -2385,6 +2385,93 @@ class SenderTest extends TestCase
     }
 
     /**
+     * The heartbeat-stale reconnect path in ensureConnected() must clear every
+     * per-channel cache through the shared reset helper, including the
+     * confirm/return buffers from #429 and #457 (#459).
+     */
+    public function testHeartbeatReconnectResetsAllPerChannelState(): void
+    {
+        $freshExchange = $this->createMock(\AMQPExchange::class);
+        $freshChannel = $this->createMock(\AMQPChannel::class);
+
+        $this->connection->method('checkHeartbeat')->willReturn(true);
+        $this->connection->expects($this->once())->method('reconnect');
+        $this->connection->method('getChannel')->willReturn($freshChannel);
+        $this->factory->method('createExchange')->willReturn($freshExchange);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->never())->method('publish');
+        $freshExchange->expects($this->once())->method('publish');
+
+        $sender = $this->createSender(['exchange' => 'test_exchange']);
+        $this->seedPerChannelState($sender, $this->exchange, $freshChannel);
+
+        $sender->send(new Envelope(new \stdClass()));
+
+        $this->assertStateAfterReconnect($sender, $freshExchange);
+    }
+
+    /**
+     * The mid-retry reconnect path must clear the same per-channel state as
+     * ensureConnected() (#459).
+     */
+    public function testRetryReconnectResetsAllPerChannelState(): void
+    {
+        $freshExchange = $this->createMock(\AMQPExchange::class);
+        $freshChannel = $this->createMock(\AMQPChannel::class);
+
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->method('isConnected')->willReturn(false, true);
+        $this->connection->expects($this->once())->method('reconnect');
+        $this->connection->method('getChannel')->willReturn($freshChannel);
+        $this->factory->method('createExchange')->willReturn($freshExchange);
+        $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
+        $this->exchange->expects($this->never())->method('publish');
+        $freshExchange->expects($this->once())->method('publish');
+
+        $retry = $this->createMock(ConnectionRetryInterface::class);
+        $retry->method('withRetry')->willReturnCallback(function (callable $callback): void {
+            $callback();
+        });
+
+        $sender = $this->createSenderWithRetry(['exchange' => 'test_exchange', 'retry' => true], $retry);
+        $this->seedPerChannelState($sender, $this->exchange, $freshChannel);
+
+        $sender->send(new Envelope(new \stdClass()));
+
+        $this->assertStateAfterReconnect($sender, $freshExchange);
+    }
+
+    private function seedPerChannelState(Sender $sender, \AMQPExchange $staleExchange, \AMQPChannel $staleChannel): void
+    {
+        $reflection = new \ReflectionClass(Sender::class);
+        $reflection->getProperty('exchange')->setValue($sender, $staleExchange);
+        $reflection->getProperty('delayExchange')->setValue($sender, $staleExchange);
+        $reflection->getProperty('delayQueuesCreated')->setValue($sender, ['delay_100_q' => true]);
+        $reflection->getProperty('delayQueueBindings')->setValue($sender, ['delay_100_q' => ['rk' => true]]);
+        $reflection->getProperty('confirmedChannel')->setValue($sender, $staleChannel);
+        $reflection->getProperty('confirmResults')->setValue($sender, [1 => ['ack' => true, 'requeue' => false]]);
+        $reflection->getProperty('returnedMessages')->setValue($sender, [[
+            'reply_code' => 312,
+            'reply_text' => 'NO_ROUTE',
+            'exchange' => 'test_exchange',
+            'routing_key' => 'rk',
+            'body_size' => 4,
+        ]]);
+    }
+
+    private function assertStateAfterReconnect(Sender $sender, \AMQPExchange $freshExchange): void
+    {
+        $reflection = new \ReflectionClass(Sender::class);
+        $this->assertSame($freshExchange, $reflection->getProperty('exchange')->getValue($sender));
+        $this->assertNull($reflection->getProperty('delayExchange')->getValue($sender));
+        $this->assertSame([], $reflection->getProperty('delayQueuesCreated')->getValue($sender));
+        $this->assertSame([], $reflection->getProperty('delayQueueBindings')->getValue($sender));
+        $this->assertNull($reflection->getProperty('confirmedChannel')->getValue($sender));
+        $this->assertSame([], $reflection->getProperty('confirmResults')->getValue($sender));
+        $this->assertSame([], $reflection->getProperty('returnedMessages')->getValue($sender));
+    }
+
+    /**
      * Makes an AMQPChannel mock behave like ext-amqp with a confirm callback
      * registered (#429): waitForConfirm() invokes the ack or nack callback with
      * the next delivery tag, and the callback's false return ends the wait.
