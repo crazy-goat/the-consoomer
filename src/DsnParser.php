@@ -15,31 +15,6 @@ final class DsnParser
      */
     private const RESERVED_KEYS = ['host', 'port', 'user', 'password', 'vhost', 'exchange'];
 
-    /**
-     * Declared option types (#212). `normalizeValue()` coerces numeric strings
-     * heuristically, so a non-numeric value for an int/float/bool option used to
-     * pass through as a string and fail later with an opaque error. These maps
-     * drive an early, precise validation.
-     *
-     * @var list<string>
-     */
-    private const INT_OPTIONS = [
-        'heartbeat', 'max_unacked_messages', 'batch_size', 'max_body_bytes',
-        'retry_count', 'retry_delay', 'retry_max_delay',
-        'retry_circuit_breaker_threshold', 'retry_circuit_breaker_timeout',
-        'retry_circuit_breaker_success_threshold', 'exchange_flags', 'queue_flags',
-    ];
-
-    /** @var list<string> */
-    private const FLOAT_OPTIONS = ['timeout', 'read_timeout', 'write_timeout', 'connect_timeout', 'confirm_timeout'];
-
-    /** @var list<string> */
-    private const BOOL_OPTIONS = [
-        'ssl', 'ssl_verify', 'allow_insecure_verify', 'persistent', 'durable',
-        'auto_setup', 'redeclare_on_reconnect', 'retry', 'retry_backoff',
-        'retry_jitter', 'retry_circuit_breaker', 'publisher_confirms',
-    ];
-
     /** @var list<string> */
     private static ?array $validExchangeTypes = null;
 
@@ -56,10 +31,9 @@ final class DsnParser
      * (#207 refuses any query key that collides with them). Everything after
      * the `...` is whatever the query string contained: the option vocabulary
      * and the type each option carries are documented by
-     * {@see self::INT_OPTIONS}, {@see self::FLOAT_OPTIONS},
-     * {@see self::BOOL_OPTIONS} and by the option shape in
+     * {@see OptionValidator::OPTION_TYPES} and by the option shape in
      * {@see AmqpTransportFactory::create()}, and
-     * {@see validateOptionTypes()} enforces the first three groups here.
+     * {@see validateOptionTypes()} enforces the typed groups here.
      * Declaring the rest as a closed shape would describe a guarantee this
      * method cannot make — `?queue[]=a` and `?queues[q][x]=1` both produce
      * structures no per-key shape describes.
@@ -171,7 +145,7 @@ final class DsnParser
             // resolving to false unless allow_insecure_verify is set (#361), and
             // explicit `ssl=true` on a plaintext scheme remains an opt-in upgrade.
             if ($tlsScheme && (string) $key === 'ssl') {
-                $normalized = $this->normalizeValue($value);
+                $normalized = $this->normalizeValue($value, 'ssl');
                 if (in_array($normalized, [false, 0, '0', 'false'], true)) {
                     throw new \InvalidArgumentException(
                         'Refusing to disable TLS via "?ssl=false" on a secure DSN scheme. '
@@ -189,7 +163,7 @@ final class DsnParser
             // static type rather than changing what PHP stores; an option named
             // "0" cannot collide with anything, because it matches no reserved
             // key and no consumer looks an option up by number.
-            $result[(string) $key] = $this->normalizeValue($value);
+            $result[(string) $key] = $this->normalizeValue($value, (string) $key);
         }
 
         if (isset($result['queues']) && is_array($result['queues'])) {
@@ -262,7 +236,7 @@ final class DsnParser
                         // value fails the strict in_array() above too, and
                         // describing it beats an "Array to string conversion"
                         // notice from sprintf().
-                        $this->describeValue($options['exchange_type']),
+                        OptionValidator::describeValue($options['exchange_type']),
                         implode(', ', self::$validExchangeTypes),
                     ),
                 );
@@ -324,31 +298,16 @@ final class DsnParser
     }
 
     /**
-     * Normalizes a value from string to appropriate type.
+     * Normalizes one query value using the shared option type map (#450).
      *
-     * Converts numeric strings to int/float and 'true'/'false' to booleans.
-     *
-     * @param mixed $value Value to normalize
-     * @return mixed Normalized value (int, float, bool, or original string)
+     * Passing the query key restricts coercion to numeric/boolean option
+     * kinds, so e.g. `?queue=true` and `?queue=123` stay strings. A null
+     * key is used for `normalizeQueueArguments()`, where AMQP field values
+     * have no option name and keep numeric/boolean coercion.
      */
-    private function normalizeValue(mixed $value): mixed
+    private function normalizeValue(mixed $value, ?string $key = null): mixed
     {
-        if (is_numeric($value)) {
-            $strValue = (string) $value;
-            if (stripos($strValue, 'e') !== false) {
-                return (float) $strValue;
-            }
-            return str_contains($strValue, '.') ? (float) $strValue : (int) $strValue;
-        }
-
-        if ($value === 'true') {
-            return true;
-        }
-        if ($value === 'false') {
-            return false;
-        }
-
-        return $value;
+        return OptionValidator::normalizeDsnValue($key, $value);
     }
 
     /**
@@ -407,7 +366,7 @@ final class DsnParser
     }
 
     /**
-     * Validates known DSN options against their declared types (#212).
+     * Validates known DSN options against the shared option type map (#212, #450).
      *
      * @param array<string, mixed> $options Parsed options
      *
@@ -415,52 +374,9 @@ final class DsnParser
      */
     private function validateOptionTypes(array $options): void
     {
-        foreach (self::INT_OPTIONS as $key) {
-            if (array_key_exists($key, $options) && !is_int($options[$key])) {
-                throw new \InvalidArgumentException(sprintf(
-                    'DSN option "%s" must be an integer, got "%s".',
-                    $key,
-                    $this->describeValue($options[$key]),
-                ));
-            }
+        foreach ($options as $key => $value) {
+            OptionValidator::validateDsnOption((string) $key, $value);
         }
-
-        foreach (self::FLOAT_OPTIONS as $key) {
-            if (array_key_exists($key, $options) && !is_int($options[$key]) && !is_float($options[$key])) {
-                throw new \InvalidArgumentException(sprintf(
-                    'DSN option "%s" must be a number, got "%s".',
-                    $key,
-                    $this->describeValue($options[$key]),
-                ));
-            }
-        }
-
-        foreach (self::BOOL_OPTIONS as $key) {
-            if (!array_key_exists($key, $options)) {
-                continue;
-            }
-
-            $value = $options[$key];
-            // DSN booleans may arrive as `1`/`0` alongside true/false; anything
-            // else is a misconfiguration that must fail at parse time.
-            if (is_bool($value) || $value === 0 || $value === 1) {
-                continue;
-            }
-
-            throw new \InvalidArgumentException(sprintf(
-                'DSN option "%s" must be a boolean, got "%s".',
-                $key,
-                $this->describeValue($value),
-            ));
-        }
-    }
-
-    private function describeValue(mixed $value): string
-    {
-        // Only strings are shown verbatim; casting a bool to string yields "1"
-        // or "", which hides the actual type. This matches
-        // InfrastructureSetup::validateExchangeType().
-        return is_string($value) ? $value : get_debug_type($value);
     }
 
     /**

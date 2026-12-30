@@ -14,8 +14,6 @@ use CrazyGoat\TheConsoomer\Enum\ExchangeType;
  */
 final class InfrastructureSetup implements InfrastructureSetupInterface
 {
-    private const FORBIDDEN_FLAGS = \AMQP_EXCLUSIVE | \AMQP_AUTODELETE;
-
     private bool $exchangeSetupPerformed = false;
     private bool $queuesSetupPerformed = false;
 
@@ -37,10 +35,10 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
     /** @var array<string, mixed> Validated by validateArgumentTable() */
     private readonly array $queueArguments;
 
-    /** Normalized to int by validateFlags() */
+    /** Normalized to int by OptionValidator::requireFlags() */
     private readonly int $exchangeFlags;
 
-    /** Normalized to int by validateFlags() */
+    /** Normalized to int by OptionValidator::requireFlags() */
     private readonly int $queueFlags;
 
     /** Validated by the constructor; null means no single queue configured. */
@@ -93,7 +91,7 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
      *     exchange_flags?: mixed,
      *     queue_flags?: mixed,
      *     exchange_bindings?: mixed,
-     *     durable?: bool|int,
+     *     durable?: mixed,
      * } $options
      * @throws \InvalidArgumentException When exchange is missing or an option has the wrong type
      */
@@ -102,17 +100,19 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
         private readonly ConnectionInterface $connection,
         private readonly array $options,
     ) {
-        if (!isset($options['exchange'])) {
+        if (!array_key_exists('exchange', $options)) {
             throw new \InvalidArgumentException('exchange option is required');
         }
-        // Both properties are readonly and assigned exactly once, so the
-        // is_array()/is_string() refinements below are what the rest of the
-        // class relies on.
-        $exchange = $options['exchange'];
-        if (!is_string($exchange)) {
-            throw new \InvalidArgumentException('exchange must be a string');
+        // Direct construction bypasses AmqpTransportFactory::create(), so the
+        // same string guard applies here with the option name and received type
+        // (#449, #450).
+        $this->exchange = OptionValidator::requireString('exchange', $options['exchange']);
+
+        // A truthy string such as 'false' would otherwise add AMQP_DURABLE in
+        // resolveFlags() and turn a non-durable topology into a durable one.
+        if (array_key_exists('durable', $options)) {
+            OptionValidator::validateOption('durable', $options['durable'], OptionValidator::OPTION_TYPES['durable']);
         }
-        $this->exchange = $exchange;
         $this->exchangeType = $this->validateExchangeType($options['exchange_type'] ?? null);
 
         $bindingArguments = $options['binding_arguments'] ?? [];
@@ -471,35 +471,11 @@ final class InfrastructureSetup implements InfrastructureSetupInterface
 
     /**
      * Normalizes an exchange/queue flag option to int and refuses forbidden
-     * bits once, before any flag reaches ext-amqp (#428).
-     *
-     * A numeric string used to pass the `is_int()` forbidden-bit guard and
-     * then have `resolveFlags()` cast it to an int, smuggling
-     * AMQP_EXCLUSIVE / AMQP_AUTODELETE to the broker.
+     * bits via the shared validator, before any flag reaches ext-amqp (#428, #450).
      */
     private function validateFlags(string $key, mixed $flags): int
     {
-        $normalized = is_int($flags) || is_string($flags)
-            ? filter_var($flags, \FILTER_VALIDATE_INT)
-            : false;
-        if ($normalized === false) {
-            throw new \InvalidArgumentException(sprintf(
-                'Option "%s" must be an integer or numeric string, got "%s".',
-                $key,
-                get_debug_type($flags),
-            ));
-        }
-        $flags = $normalized;
-
-        if (($flags & self::FORBIDDEN_FLAGS) !== 0) {
-            throw new \InvalidArgumentException(sprintf(
-                '%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags (got %d)',
-                $key,
-                $flags,
-            ));
-        }
-
-        return $flags;
+        return OptionValidator::requireFlags($key, $flags);
     }
 
     /**

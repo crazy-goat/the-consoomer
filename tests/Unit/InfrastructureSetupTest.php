@@ -478,15 +478,58 @@ class InfrastructureSetupTest extends TestCase
         $setup->setup();
     }
 
-    public function testConstructorThrowsWhenExchangeIsNotAString(): void
+    public function testConstructorThrowsWhenExchangeIsMissing(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('exchange must be a string');
+        $this->expectExceptionMessage('exchange option is required');
 
         new InfrastructureSetup($this->factory, $this->connection, [
-            'exchange' => 42,
             'queue' => 'test_queue',
         ]);
+    }
+
+    /**
+     * @dataProvider nonStringOptionValues
+     */
+    public function testConstructorThrowsWhenExchangeIsNotAString(mixed $exchange, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "exchange" must be a string, got "%s".', $type));
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => $exchange,
+            'queue' => 'test_queue',
+        ]);
+    }
+
+    /**
+     * A truthy string like 'false' would otherwise add AMQP_DURABLE in
+     * resolveFlags() and silently make a non-durable topology durable (#450).
+     *
+     * @dataProvider invalidDurableValues
+     */
+    public function testConstructorRejectsInvalidDurable(mixed $durable, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "durable" must be a boolean, got "%s".', $type));
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            'durable' => $durable,
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function invalidDurableValues(): iterable
+    {
+        yield 'false string' => ['false', 'string'];
+        yield 'zero string' => ['0', 'string'];
+        yield 'array' => [[], 'array'];
+        yield 'null' => [null, 'null'];
+        yield 'float' => [1.5, 'float'];
     }
 
     /**
@@ -1348,6 +1391,40 @@ class InfrastructureSetupTest extends TestCase
             'queue' => 'test_queue',
             'exchange_flags' => [1, 2],
         ]);
+    }
+
+    /**
+     * Drift guard: the forbidden bits used by direct construction must stay
+     * the same bits the factory boundary refuses (#450).
+     *
+     * @dataProvider forbiddenFlagBits
+     */
+    public function testConstructorRejectsEachForbiddenFlagBit(int $bit): void
+    {
+        foreach (['exchange_flags', 'queue_flags'] as $option) {
+            foreach ([$bit, (string) $bit] as $flags) {
+                try {
+                    new InfrastructureSetup($this->factory, $this->connection, [
+                        'exchange' => 'test_exchange',
+                        'queue' => 'test_queue',
+                        $option => $flags,
+                    ]);
+                    $this->fail(sprintf('Expected InvalidArgumentException for %s = %s.', $option, var_export($flags, true)));
+                } catch (\InvalidArgumentException $exception) {
+                    $this->assertStringContainsString(sprintf('%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags', $option), $exception->getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function forbiddenFlagBits(): iterable
+    {
+        yield 'AMQP_EXCLUSIVE' => [\AMQP_EXCLUSIVE];
+        yield 'AMQP_AUTODELETE' => [\AMQP_AUTODELETE];
+        yield 'both' => [\AMQP_EXCLUSIVE | \AMQP_AUTODELETE];
     }
 
     public function testConstructorRejectsNonStringQueueArgumentKey(): void
