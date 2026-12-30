@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `DsnParser` now names the type of a non-string value in its option errors instead of casting it to a string. `?exchange_type=true` reports `Invalid exchange_type "bool"` instead of `"1"`, matching `InfrastructureSetup`; string values are still shown as written (#444)
+
 ## [v0.8.0] - 2026-12-30
 
 ### Changed

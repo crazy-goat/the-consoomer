@@ -161,6 +161,29 @@ class DsnParserTest extends TestCase
         $parser->parse('amqp-consoomer://guest:guest@localhost:5672/%2f/my_exchange?exchange_type=invalid');
     }
 
+    /**
+     * normalizeValue() turns `true`/`false` into booleans and digits into
+     * numbers, so the message must name the type instead of casting (#444).
+     */
+    #[DataProvider('nonStringExchangeTypeProvider')]
+    public function testParseNamesTheTypeOfNonStringExchangeType(string $dsnValue, string $expectedType): void
+    {
+        $parser = new DsnParser();
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Invalid exchange_type "%s". Valid types are:', $expectedType));
+        $parser->parse('amqp-consoomer://guest:guest@localhost:5672/%2f/my_exchange?exchange_type=' . $dsnValue);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function nonStringExchangeTypeProvider(): iterable
+    {
+        yield 'true' => ['true', 'bool'];
+        yield 'false' => ['false', 'bool'];
+        yield 'integer' => ['1', 'int'];
+    }
+
     public function testValidatesOptionsAutomaticallyForValidExchangeType(): void
     {
         $parser = new DsnParser();

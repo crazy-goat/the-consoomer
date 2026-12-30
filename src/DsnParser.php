@@ -457,7 +457,7 @@ final class DsnParser
 
     private function describeValue(mixed $value): string
     {
-        return is_scalar($value) ? (string) $value : get_debug_type($value);
+        return is_string($value) ? $value : get_debug_type($value);
     }
 
     /**
