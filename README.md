@@ -404,6 +404,8 @@ With `confirm_timeout` enabled:
 - The sender calls `confirmSelect()` on the channel (once per channel, cached) and `waitForConfirm()` after each publish
 - The broker acknowledges each publish; a 404 (missing exchange) or nack surfaces as an `AMQPException`
 - Combined with `retry=1`, transient failures are retried automatically
+- If a message is published with `AMQP_MANDATORY` and no queue matches its routing key, the broker sends `basic.return` before `basic.ack`. The sender logs a PSR-3 warning (or emits `E_USER_WARNING` when no logger is configured) and continues waiting for the confirm
+- **Limit:** ext-amqp does not expose the publish delivery tag. After a `waitForConfirm()` timeout, a late `basic.ack`/`basic.nack` that arrives during the next wait can still be consumed as the next publish's result
 
 With `retry=1` enabled (regardless of confirms):
 - The sender checks `isConnected()` before each publish attempt and reconnects if the broker is down, giving the retry wrapper an error signal to act on
