@@ -8,6 +8,7 @@ use CrazyGoat\TheConsoomer\AmqpFactoryInterface;
 use CrazyGoat\TheConsoomer\AmqpTransport;
 use CrazyGoat\TheConsoomer\AmqpTransportFactory;
 use CrazyGoat\TheConsoomer\InfrastructureSetup;
+use CrazyGoat\TheConsoomer\OptionValidator;
 use CrazyGoat\TheConsoomer\Receiver;
 use CrazyGoat\TheConsoomer\Sender;
 use PHPUnit\Framework\TestCase;
@@ -485,8 +486,8 @@ class AmqpTransportFactoryTest extends TestCase
      */
     public function testEveryDocumentedOptionHasABoundaryValidator(): void
     {
-        $reflection = new \ReflectionClass(AmqpTransportFactory::class);
-        $doc = $reflection->getDocComment();
+        $reflection = new \ReflectionClass(OptionValidator::class);
+        $doc = (new \ReflectionClass(AmqpTransportFactory::class))->getDocComment();
         $this->assertIsString($doc);
         $this->assertSame(1, preg_match('/@phpstan-type AmqpOptions array\{(.*?)\n \* \}/s', $doc, $matches));
         $this->assertGreaterThan(0, preg_match_all('/^ \*     ([a-z_]+)\?:/m', $matches[1], $documented));
@@ -667,6 +668,44 @@ class AmqpTransportFactoryTest extends TestCase
             $this->createMock(SerializerInterface::class),
             $factory,
         );
+    }
+
+    /**
+     * Drift guard: every forbidden bit must be refused at the factory boundary,
+     * both as int and numeric string (#450).
+     *
+     * @dataProvider forbiddenFlagBits
+     */
+    public function testCreateRejectsEachForbiddenFlagBit(int $bit): void
+    {
+        $factory = $this->createMock(AmqpFactoryInterface::class);
+        $factory->expects($this->never())->method('createConnection');
+
+        foreach (['exchange_flags', 'queue_flags'] as $option) {
+            foreach ([$bit, (string) $bit] as $flags) {
+                try {
+                    AmqpTransportFactory::create(
+                        'amqp-consoomer://guest:guest@localhost:5672/%2f/test-exchange',
+                        ['queue' => 'test-queue', $option => $flags],
+                        $this->createMock(SerializerInterface::class),
+                        $factory,
+                    );
+                    $this->fail(sprintf('Expected InvalidArgumentException for %s = %s.', $option, var_export($flags, true)));
+                } catch (\InvalidArgumentException $exception) {
+                    $this->assertStringContainsString(sprintf('%s must not contain AMQP_EXCLUSIVE or AMQP_AUTODELETE flags', $option), $exception->getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function forbiddenFlagBits(): iterable
+    {
+        yield 'AMQP_EXCLUSIVE' => [\AMQP_EXCLUSIVE];
+        yield 'AMQP_AUTODELETE' => [\AMQP_AUTODELETE];
+        yield 'both' => [\AMQP_EXCLUSIVE | \AMQP_AUTODELETE];
     }
 
     /**

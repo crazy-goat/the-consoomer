@@ -8,6 +8,11 @@
 - A failed poison-message reject now follows one policy on both the decode-failure and oversized-body paths in `Receiver::get()`: the cycle aborts and the reject failure stays visible. On the decode path, `MessageDecodingFailedException` now names the queue and the reject cause and chains the reject failure via `getPrevious()` instead of discarding it. On the oversized-body path, a reject failure that is an `AMQPException` is no longer swallowed by the `consume()` handler (#447)
 - `DsnParser::describeValue()` now returns the raw string only for strings and `get_debug_type()` for every other value, matching `InfrastructureSetup::validateExchangeType()`. An invalid boolean `exchange_type` (for example `?exchange_type=true`) now reports `Invalid exchange_type "bool"` instead of `"1"` or `""` (#444)
 
+### Changed
+- Option type kinds and forbidden exchange/queue flag bits now have one source of truth in `OptionValidator` shared by `AmqpTransportFactory`, `DsnParser`, `InfrastructureSetup` and `Receiver` (#450). Reflection tests fail when a class redeclares a type list or the forbidden-flag constant, or when `OptionValidator::OPTION_TYPES` drifts from the documented `AmqpOptions` contract
+- `DsnParser` now coerces DSN query values per option kind: string options such as `queue`, `routing_key`, `default_publish_routing_key` and `ssl_cert` keep literal `true` and numeric strings (so `?queue=true` selects the queue named "true" and `?queue=123` selects "123"); `?exchange_type=true` now reports `Invalid exchange_type "true"` while programmatic booleans and `validateOptions()` still report `"bool"` (#444). AMQP field values in `queue_arguments` keep numeric/boolean coercion
+- Direct construction now enforces the same strict option types as the factory boundary: `InfrastructureSetup` reports the option name and `get_debug_type()` for a missing, null or non-string `exchange` and refuses non-boolean `durable` values such as `'false'`; `Receiver` refuses booleans and numeric strings for `max_body_bytes` with strict `is_int()` (#450)
+
 ## [v0.8.0] - 2026-12-30
 
 ### Changed

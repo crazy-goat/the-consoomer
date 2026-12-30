@@ -2447,12 +2447,18 @@ class ReceiverTest extends TestCase
         new Receiver($this->factory, $this->connection, $this->serializer, ['queue' => 'q', 'max_body_bytes' => -1], $this->setup);
     }
 
-    public function testConstructorThrowsOnNonIntegerMaxBodyBytes(): void
+    /**
+     * Strict is_int() on direct construction: filter_var(FILTER_VALIDATE_INT)
+     * used to accept true (1) and numeric strings such as '10' (#450).
+     *
+     * @dataProvider nonIntegerOptionValues
+     */
+    public function testConstructorThrowsOnNonIntegerMaxBodyBytes(mixed $value, string $type): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('max_body_bytes');
+        $this->expectExceptionMessage(sprintf('Option "max_body_bytes" must be an integer, got "%s".', $type));
 
-        new Receiver($this->factory, $this->connection, $this->serializer, ['queue' => 'q', 'max_body_bytes' => 'none'], $this->setup);
+        new Receiver($this->factory, $this->connection, $this->serializer, ['queue' => 'q', 'max_body_bytes' => $value], $this->setup);
     }
 
     /**

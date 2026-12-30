@@ -162,15 +162,19 @@ class DsnParserTest extends TestCase
     }
 
     /**
-     * normalizeValue() turns 'true'/'false' into booleans, so the error must
-     * describe the type ("bool") instead of the string cast ("1" / "").
+     * Per-key coercion (#450) leaves exchange_type as a string, so the DSN
+     * reports the string value while programmatic/validateOptions() booleans
+     * still report "bool" (#444).
      */
     #[DataProvider('booleanExchangeTypeProvider')]
-    public function testParseInvalidBooleanExchangeTypeReportsBool(string $dsnValue): void
+    public function testParseInvalidBooleanExchangeTypeReportsString(string $dsnValue): void
     {
         $parser = new DsnParser();
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Invalid exchange_type "bool". Valid types are: direct, fanout, topic, headers');
+        $this->expectExceptionMessage(sprintf(
+            'Invalid exchange_type "%s". Valid types are: direct, fanout, topic, headers',
+            $dsnValue,
+        ));
         $parser->parse(sprintf(
             'amqp-consoomer://guest:guest@localhost:5672/%%2f/my_exchange?exchange_type=%s',
             $dsnValue,
@@ -423,6 +427,57 @@ class DsnParserTest extends TestCase
 
         $this->assertSame('user name', $result['user']);
         $this->assertSame('pass+word', $result['password']);
+    }
+
+    /**
+     * Only numeric/boolean option kinds coerce DSN query values (#450).
+     * String options such as queue, routing_key and ssl_cert must keep literal
+     * "true" and "123" instead of failing with "queue must be a string".
+     */
+    #[DataProvider('stringOptionValueProvider')]
+    public function testStringOptionsKeepBooleanAndNumericQueryValues(string $key, string $value): void
+    {
+        $parser = new DsnParser();
+        $result = $parser->parse(sprintf(
+            'amqp-consoomer://guest:guest@localhost:5672/%%2f/my_exchange?%s=%s',
+            $key,
+            $value,
+        ));
+
+        $this->assertSame($value, $result[$key]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function stringOptionValueProvider(): iterable
+    {
+        foreach (['queue', 'routing_key', 'default_publish_routing_key', 'ssl_cert'] as $key) {
+            yield $key . ' true' => [$key, 'true'];
+            yield $key . ' numeric' => [$key, '123'];
+        }
+    }
+
+    public function testBooleanAndNumericOptionsStillCoerce(): void
+    {
+        $parser = new DsnParser();
+        $result = $parser->parse(
+            'amqp-consoomer://guest:guest@localhost:5672/%2f/my_exchange?retry=true&ssl_verify=false&publisher_confirms=1&heartbeat=60&timeout=5.5&queue_arguments[x-message-ttl]=1000&queue_arguments[x-boolean]=true',
+        );
+
+        foreach (['retry', 'ssl_verify', 'publisher_confirms', 'heartbeat', 'timeout', 'queue_arguments'] as $key) {
+            $this->assertArrayHasKey($key, $result);
+        }
+        $this->assertArrayHasKey('x-message-ttl', $result['queue_arguments']);
+        $this->assertArrayHasKey('x-boolean', $result['queue_arguments']);
+
+        $this->assertTrue($result['retry']);
+        $this->assertFalse($result['ssl_verify']);
+        $this->assertSame(1, $result['publisher_confirms']);
+        $this->assertSame(60, $result['heartbeat']);
+        $this->assertSame(5.5, $result['timeout']);
+        $this->assertSame(1000, $result['queue_arguments']['x-message-ttl']);
+        $this->assertTrue($result['queue_arguments']['x-boolean']);
     }
 
     public function testNormalizeValueHandlesScientificNotationUpperCase(): void

@@ -77,7 +77,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      *     exchange?: string,
      *     max_unacked_messages?: mixed,
      *     batch_size?: mixed,
-     *     max_body_bytes?: int|string,
+     *     max_body_bytes?: mixed,
      *     auto_setup?: bool|int,
      *     redeclare_on_reconnect?: bool|int,
      *     routing_key?: string,
@@ -101,8 +101,8 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
         // a warning. The documented option type is int, so refuse everything
         // else here rather than accept numeric strings or booleans via
         // filter_var(FILTER_VALIDATE_INT) (#449).
-        $this->maxUnackedMessages = max(1, $this->requireIntOption('max_unacked_messages', $rawMaxUnackedMessages));
-        $this->batchSize = max(1, $this->requireIntOption('batch_size', $rawBatchSize));
+        $this->maxUnackedMessages = max(1, OptionValidator::requireInt('max_unacked_messages', $rawMaxUnackedMessages));
+        $this->batchSize = max(1, OptionValidator::requireInt('batch_size', $rawBatchSize));
 
         // The broker never delivers more than the prefetch, so a batch larger
         // than max_unacked_messages can never be filled: consume() blocks until
@@ -117,14 +117,16 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
             ));
         }
 
-        $rawMaxBodyBytes = $this->options['max_body_bytes'] ?? self::DEFAULT_MAX_BODY_BYTES;
-        // Fail closed (#288): a negative or non-integer value is a config error,
-        // not "no guard" — 0 disables the guard entirely, so clamping invalid
-        // input there would silently remove the only size protection against
-        // broker-controlled bytes. filter_var() returns false (not null) for
-        // out-of-range values, so the check must be explicit.
-        $maxBodyBytes = filter_var($rawMaxBodyBytes, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-        if ($maxBodyBytes === false) {
+        $rawMaxBodyBytes = array_key_exists('max_body_bytes', $this->options)
+            ? $this->options['max_body_bytes']
+            : self::DEFAULT_MAX_BODY_BYTES;
+        // Fail closed (#288, #450): a negative or non-integer value is a config
+        // error, not "no guard" — 0 disables the guard entirely, so clamping
+        // invalid input there would silently remove the only size protection
+        // against broker-controlled bytes. Strict is_int() refuses booleans and
+        // numeric strings just like the shared option map (#449).
+        $maxBodyBytes = OptionValidator::requireInt('max_body_bytes', $rawMaxBodyBytes);
+        if ($maxBodyBytes < 0) {
             throw new \InvalidArgumentException(sprintf('Option "max_body_bytes" must be a non-negative integer, got "%s".', get_debug_type($rawMaxBodyBytes)));
         }
         $this->maxBodyBytes = $maxBodyBytes;
@@ -146,19 +148,6 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
      * exactly as before the option existed.
      */
     private readonly int $maxBodyBytes;
-
-    private function requireIntOption(string $key, mixed $value): int
-    {
-        if (!is_int($value)) {
-            throw new \InvalidArgumentException(sprintf(
-                'Option "%s" must be an integer, got "%s".',
-                $key,
-                get_debug_type($value),
-            ));
-        }
-
-        return $value;
-    }
 
     /**
      * @return list<string>
