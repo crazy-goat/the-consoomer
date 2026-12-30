@@ -370,17 +370,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
                         // documented MessageDecodingFailedException on the
                         // decode path, but chain the reject failure and name
                         // the queue so the diagnostic is not lost (#447).
-                        $decodingFailure = new MessageDecodingFailedException(
-                            sprintf(
-                                '%s (could not reject poison message from queue "%s": %s)',
-                                $e->getMessage(),
-                                $resolvedQueueName,
-                                $rejectFailure->getMessage(),
-                            ),
-                            $e->getCode(),
-                            $rejectFailure,
-                            $e->encodedEnvelope,
-                        );
+                        $decodingFailure = $this->chainPoisonRejectFailure($e, $rejectFailure, $resolvedQueueName);
                         $callbackFailure = $decodingFailure;
 
                         throw $decodingFailure;
@@ -545,6 +535,36 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
         // rejection itself must not be retried as a whole (#277).
         $this->rejectMessage($stamp);
         $this->connection->updateActivity();
+    }
+
+    /**
+     * Rebuilds a decoding failure with the poison reject failure chained as
+     * getPrevious(). Symfony 8.0 added $encodedEnvelope as a fourth constructor
+     * argument and readonly property; Symfony 6.4/7.4 accept only three, so the
+     * fourth argument is passed only when the installed class declares it (#447).
+     */
+    private function chainPoisonRejectFailure(
+        MessageDecodingFailedException $decodeFailure,
+        \Throwable $rejectFailure,
+        string $queueName,
+    ): MessageDecodingFailedException {
+        $arguments = [
+            sprintf(
+                '%s (could not reject poison message from queue "%s": %s)',
+                $decodeFailure->getMessage(),
+                $queueName,
+                $rejectFailure->getMessage(),
+            ),
+            $decodeFailure->getCode(),
+            $rejectFailure,
+        ];
+
+        $decodeReflection = new \ReflectionObject($decodeFailure);
+        if ($decodeReflection->hasProperty('encodedEnvelope')) {
+            $arguments[] = $decodeReflection->getProperty('encodedEnvelope')->getValue($decodeFailure);
+        }
+
+        return (new \ReflectionClass(MessageDecodingFailedException::class))->newInstanceArgs($arguments);
     }
 
     /**

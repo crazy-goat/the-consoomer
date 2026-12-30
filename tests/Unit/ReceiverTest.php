@@ -95,6 +95,23 @@ class ReceiverTest extends TestCase
         return $receiver;
     }
 
+    /**
+     * Symfony 8.0 added a fourth $encodedEnvelope argument to
+     * MessageDecodingFailedException; Symfony 6.4/7.4 accept only three (#447).
+     *
+     * @param array<string, mixed> $encodedEnvelope
+     */
+    private function createDecodingFailure(string $message, int $code = 0, array $encodedEnvelope = []): MessageDecodingFailedException
+    {
+        $arguments = [$message, $code, null];
+        $reflection = new \ReflectionClass(MessageDecodingFailedException::class);
+        if (($reflection->getConstructor()?->getNumberOfParameters() ?? 0) >= 4) {
+            $arguments[] = $encodedEnvelope;
+        }
+
+        return $reflection->newInstanceArgs($arguments);
+    }
+
     public function testGetCallsSetupFirst(): void
     {
         $setup = $this->createMock(InfrastructureSetupInterface::class);
@@ -1876,7 +1893,7 @@ class ReceiverTest extends TestCase
         $amqpEnvelope->method('getBody')->willReturn('not-json');
         $amqpEnvelope->method('getDeliveryTag')->willReturn(99);
 
-        $decodeFailure = new MessageDecodingFailedException('Cannot decode message', 42, null, ['body' => 'not-json']);
+        $decodeFailure = $this->createDecodingFailure('Cannot decode message', 42, ['body' => 'not-json']);
         $rejectFailure = new \AMQPChannelException('Channel closed');
 
         $this->serializer
@@ -1911,7 +1928,10 @@ class ReceiverTest extends TestCase
         } catch (MessageDecodingFailedException $e) {
             $this->assertSame('Cannot decode message (could not reject poison message from queue "test_queue": Channel closed)', $e->getMessage());
             $this->assertSame(42, $e->getCode());
-            $this->assertSame(['body' => 'not-json'], $e->encodedEnvelope);
+            $failureReflection = new \ReflectionObject($e);
+            if ($failureReflection->hasProperty('encodedEnvelope')) {
+                $this->assertSame(['body' => 'not-json'], $failureReflection->getProperty('encodedEnvelope')->getValue($e));
+            }
             $this->assertSame($rejectFailure, $e->getPrevious());
         }
     }
