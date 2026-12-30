@@ -2455,6 +2455,47 @@ class ReceiverTest extends TestCase
         new Receiver($this->factory, $this->connection, $this->serializer, ['queue' => 'q', 'max_body_bytes' => 'none'], $this->setup);
     }
 
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function nonIntegerOptionValues(): iterable
+    {
+        yield 'word' => ['many', 'string'];
+        yield 'array' => [[], 'array'];
+        yield 'numeric string' => ['5', 'string'];
+        yield 'float' => [1.5, 'float'];
+        yield 'bool' => [true, 'bool'];
+        yield 'null' => [null, 'null'];
+    }
+
+    /**
+     * @dataProvider nonIntegerOptionValues
+     */
+    public function testConstructorThrowsWhenMaxUnackedMessagesIsNotAnInteger(mixed $value, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "max_unacked_messages" must be an integer, got "%s".', $type));
+
+        new Receiver($this->factory, $this->connection, $this->serializer, [
+            'queue' => 'q',
+            'max_unacked_messages' => $value,
+        ], $this->setup);
+    }
+
+    /**
+     * @dataProvider nonIntegerOptionValues
+     */
+    public function testConstructorThrowsWhenBatchSizeIsNotAnInteger(mixed $value, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "batch_size" must be an integer, got "%s".', $type));
+
+        new Receiver($this->factory, $this->connection, $this->serializer, [
+            'queue' => 'q',
+            'batch_size' => $value,
+        ], $this->setup);
+    }
+
     public function testConstructorThrowsWhenBatchSizeExceedsMaxUnackedMessages(): void
     {
         $this->expectException(\InvalidArgumentException::class);

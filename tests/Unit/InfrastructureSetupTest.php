@@ -489,6 +489,46 @@ class InfrastructureSetupTest extends TestCase
         ]);
     }
 
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function nonStringOptionValues(): iterable
+    {
+        yield 'array' => [[], 'array'];
+        yield 'int' => [42, 'int'];
+        yield 'bool' => [true, 'bool'];
+        yield 'null' => [null, 'null'];
+    }
+
+    /**
+     * @dataProvider nonStringOptionValues
+     */
+    public function testConstructorThrowsWhenRoutingKeyIsNotAString(mixed $routingKey, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "routing_key" must be a string, got "%s".', $type));
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => 'test_queue',
+            'routing_key' => $routingKey,
+        ]);
+    }
+
+    /**
+     * @dataProvider nonStringOptionValues
+     */
+    public function testConstructorThrowsWhenQueueIsNotAString(mixed $queue, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('Option "queue" must be a string, got "%s".', $type));
+
+        new InfrastructureSetup($this->factory, $this->connection, [
+            'exchange' => 'test_exchange',
+            'queue' => $queue,
+        ]);
+    }
+
     public function testConstructorThrowsWhenBindingArgumentsIsNotAnArray(): void
     {
         $this->expectException(\InvalidArgumentException::class);
