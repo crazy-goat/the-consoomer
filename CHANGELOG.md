@@ -14,6 +14,9 @@
 - `DsnParser` now coerces DSN query values per option kind: string options such as `queue`, `routing_key`, `default_publish_routing_key` and `ssl_cert` keep literal `true` and numeric strings (so `?queue=true` selects the queue named "true" and `?queue=123` selects "123"); `?exchange_type=true` now reports `Invalid exchange_type "true"` while programmatic booleans and `validateOptions()` still report `"bool"` (#444). AMQP field values in `queue_arguments` keep numeric/boolean coercion
 - Direct construction now enforces the same strict option types as the factory boundary: `InfrastructureSetup` reports the option name and `get_debug_type()` for a missing, null or non-string `exchange` and refuses non-boolean `durable` values such as `'false'`; `Receiver` refuses booleans and numeric strings for `max_body_bytes` with strict `is_int()` (#450)
 
+### Documentation
+- README `exchange_flags` and `queue_flags` now use `AMQP_PASSIVE` as the example and state that `AMQP_EXCLUSIVE` and `AMQP_AUTODELETE` are refused; a regression test validates every documented flag example against `OptionValidator::requireFlags()` (#451)
+
 ## [v0.8.0] - 2026-12-30
 
 ### Changed
