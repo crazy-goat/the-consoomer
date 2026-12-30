@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CrazyGoat\TheConsoomer\Tests\E2E;
 
+use CrazyGoat\TheConsoomer\AmqpTransport;
 use CrazyGoat\TheConsoomer\AmqpTransportFactory;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
@@ -35,6 +36,7 @@ class CloseTransportTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         $transport->setup();
 
@@ -54,13 +56,17 @@ class CloseTransportTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         $transport->setup();
+
+        $connection = $this->extractConnection($transport);
+        $this->assertTrue($connection->isConnected(), 'Connection should be active after setup');
+
         $transport->close();
         $transport->close();
 
-        // Should not throw
-        $this->assertTrue(true);
+        $this->assertFalse($connection->isConnected(), 'close() must be idempotent');
     }
 
     public function testSendAfterCloseThrowsException(): void
@@ -71,6 +77,7 @@ class CloseTransportTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         $transport->setup();
         $transport->close();

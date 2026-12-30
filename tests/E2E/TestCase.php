@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace CrazyGoat\TheConsoomer\Tests\E2E;
 
 use PHPUnit\Framework\TestCase as BaseTestCase;
+use Symfony\Component\Messenger\Envelope;
 
 abstract class TestCase extends BaseTestCase
 {
     protected ?\AMQPConnection $connection = null;
-    protected ?\AMQPChannel $channel = null;
+    protected \AMQPChannel $channel;
 
     protected function setUp(): void
     {
@@ -32,7 +33,6 @@ abstract class TestCase extends BaseTestCase
             $this->connection->disconnect();
         }
 
-        $this->channel = null;
         $this->connection = null;
     }
 
@@ -102,8 +102,16 @@ abstract class TestCase extends BaseTestCase
         ];
     }
 
+    protected function messageContent(Envelope $envelope): mixed
+    {
+        $message = $envelope->getMessage();
+        $this->assertInstanceOf(\stdClass::class, $message);
+
+        return $message->content;
+    }
+
     /**
-     * @param array<string, string|int|float> $extra
+     * @param array<string, scalar> $extra
      */
     protected function buildDsn(string $exchange, string $queue, array $extra = []): string
     {

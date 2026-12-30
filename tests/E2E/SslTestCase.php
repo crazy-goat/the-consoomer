@@ -39,7 +39,7 @@ abstract class SslTestCase extends TestCase
     }
 
     /**
-     * @param array<string, string|int|float> $extra
+     * @param array<string, scalar> $extra
      */
     protected function buildSslDsn(string $exchange, string $queue, array $extra = []): string
     {
@@ -61,7 +61,7 @@ abstract class SslTestCase extends TestCase
     }
 
     /**
-     * @param array<string, string|int|float> $extra
+     * @param array<string, scalar> $extra
      */
     protected function buildSslDsnWithOptions(string $exchange, string $queue, array $extra = []): string
     {
@@ -85,7 +85,7 @@ abstract class SslTestCase extends TestCase
     /**
      * Build DSN with amqps scheme and no queue in DSN (queue passed to factory separately).
      *
-     * @param array<string, string|int|float> $extra
+     * @param array<string, scalar> $extra
      */
     protected function buildAmqpsDsn(string $exchange, array $extra = []): string
     {

@@ -6,6 +6,7 @@ namespace CrazyGoat\TheConsoomer\Tests\E2E;
 
 use CrazyGoat\TheConsoomer\AmqpFactory;
 use CrazyGoat\TheConsoomer\AmqpFactoryInterface;
+use CrazyGoat\TheConsoomer\AmqpTransport;
 use CrazyGoat\TheConsoomer\AmqpTransportFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -61,6 +62,7 @@ class IdlePollStabilityTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer, $spy);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         // Poll an empty queue 50 times — each get() hits the idle consume
         // timeout. Before the fix each cycle tore down the channel and
@@ -91,6 +93,7 @@ class IdlePollStabilityTest extends TestCase
 
         $serializer = new PhpSerializer();
         $transport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $transport);
 
         // Publish 10 messages.
         for ($i = 0; $i < 10; $i++) {
@@ -119,6 +122,7 @@ class IdlePollStabilityTest extends TestCase
         // Re-open a fresh transport and confirm the queue is empty — the 10
         // acked messages must not have been redelivered.
         $reopenTransport = AmqpTransportFactory::create($dsn, [], $serializer);
+        $this->assertInstanceOf(AmqpTransport::class, $reopenTransport);
         $leftover = iterator_to_array($reopenTransport->get());
         $this->assertSame([], $leftover, 'The 10 acked messages must not have been redelivered after idle polls + close + reopen');
         $reopenTransport->close();

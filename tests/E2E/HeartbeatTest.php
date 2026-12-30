@@ -45,7 +45,7 @@ class HeartbeatTest extends TestCase
         $messages = iterator_to_array($transport->get());
 
         $this->assertCount(1, $messages);
-        $this->assertSame('Heartbeat test message', $messages[0]->getMessage()->content);
+        $this->assertSame('Heartbeat test message', $this->messageContent($messages[0]));
 
         $transport->ack($messages[0]);
     }
@@ -65,7 +65,7 @@ class HeartbeatTest extends TestCase
         $messages = iterator_to_array($transport->get());
 
         $this->assertCount(1, $messages);
-        $this->assertSame('No heartbeat test', $messages[0]->getMessage()->content);
+        $this->assertSame('No heartbeat test', $this->messageContent($messages[0]));
 
         $transport->ack($messages[0]);
     }
