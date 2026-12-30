@@ -269,7 +269,7 @@ class AmqpTransportFactory implements TransportFactoryInterface
 
         return new AmqpTransport(
             new Receiver($factory, $amqpConnection, $serializer, $mergedOptions, $setup, $retry),
-            new Sender($factory, $amqpConnection, $serializer, $mergedOptions, $setup, $retry),
+            new Sender($factory, $amqpConnection, $serializer, $mergedOptions, $setup, $retry, $logger),
             $setup,
             $amqpConnection,
         );

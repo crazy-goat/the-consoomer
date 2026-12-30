@@ -681,6 +681,189 @@ class SenderTest extends TestCase
         $this->createSender($options)->send(new Envelope(new \stdClass()));
     }
 
+    /**
+     * #457: a mandatory unroutable publish triggers basic.return before the
+     * broker's basic.ack. The return callback must return true so
+     * waitForConfirm() keeps waiting for the confirm, and the returned message
+     * must be reported explicitly instead of producing ext-amqp's unhandled
+     * basic.return notice.
+     */
+    public function testSendRegistersReturnCallbackAndReportsReturnedMessage(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $ack = null;
+        $returnCallback = null;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback) use (&$ack): void {
+                $ack = $ackCallback;
+            },
+        );
+        $channel->expects($this->once())->method('setReturnCallback')->willReturnCallback(
+            function (?callable $callback) use (&$returnCallback): void {
+                $returnCallback = $callback;
+            },
+        );
+        $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            function () use (&$ack, &$returnCallback): void {
+                self::assertIsCallable($returnCallback);
+                self::assertTrue($returnCallback(312, 'NO_ROUTE', 'test_exchange', 'no.such.key', null, 'returned body'));
+
+                self::assertIsCallable($ack);
+                self::assertFalse($ack(1, false));
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->expects($this->once())->method('updateActivity');
+        $this->serializer->method('encode')->willReturn(['body' => 'returned body', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$warnings): bool {
+            $warnings[] = ['errno' => $errno, 'message' => $errstr];
+
+            return true;
+        });
+
+        try {
+            $envelope = new Envelope(new \stdClass(), [new AmqpStamp('no.such.key', \AMQP_MANDATORY)]);
+            $this->assertSame($envelope, $this->createSender($options)->send($envelope));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $warnings);
+        $this->assertSame(E_USER_WARNING, $warnings[0]['errno']);
+        $this->assertStringContainsString('312 NO_ROUTE', $warnings[0]['message']);
+        $this->assertStringContainsString('test_exchange', $warnings[0]['message']);
+        $this->assertStringContainsString('no.such.key', $warnings[0]['message']);
+    }
+
+    /**
+     * When a PSR-3 logger is wired, the returned message is logged as a warning
+     * and no E_USER_WARNING is emitted (#457).
+     */
+    public function testSendLogsReturnedMessageWhenLoggerIsConfigured(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $ack = null;
+        $returnCallback = null;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
+            function (?callable $ackCallback) use (&$ack): void {
+                $ack = $ackCallback;
+            },
+        );
+        $channel->expects($this->once())->method('setReturnCallback')->willReturnCallback(
+            function (?callable $callback) use (&$returnCallback): void {
+                $returnCallback = $callback;
+            },
+        );
+        $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            function () use (&$ack, &$returnCallback): void {
+                self::assertIsCallable($returnCallback);
+                self::assertTrue($returnCallback(312, 'NO_ROUTE', 'test_exchange', 'no.such.key', null, 'returned body'));
+
+                self::assertIsCallable($ack);
+                self::assertFalse($ack(1, false));
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->connection->expects($this->once())->method('updateActivity');
+        $this->serializer->method('encode')->willReturn(['body' => 'returned body', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with(
+            self::callback(static fn(string $message): bool =>
+                str_contains($message, '312 NO_ROUTE')
+                && str_contains($message, 'test_exchange')
+                && str_contains($message, 'no.such.key')),
+            self::callback(static fn(array $context): bool =>
+                ($context['reply_code'] ?? null) === 312
+                && ($context['reply_text'] ?? null) === 'NO_ROUTE'
+                && ($context['routing_key'] ?? null) === 'no.such.key'
+                && ($context['body_size'] ?? null) === 13),
+        );
+
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$warnings): bool {
+            $warnings[] = ['errno' => $errno, 'message' => $errstr];
+
+            return true;
+        });
+
+        try {
+            $this->createSender($options, $logger)->send(
+                new Envelope(new \stdClass(), [new AmqpStamp('no.such.key', \AMQP_MANDATORY)]),
+            );
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+    }
+
+    /**
+     * A return frame is reported even when the confirm wait fails (#457).
+     */
+    public function testSendReportsReturnedMessageEvenWhenConfirmTimesOut(): void
+    {
+        $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
+
+        $returnCallback = null;
+        $channel = $this->createMock(\AMQPChannel::class);
+        $channel->expects($this->once())->method('confirmSelect');
+        $channel->expects($this->once())->method('setConfirmCallback');
+        $channel->expects($this->once())->method('setReturnCallback')->willReturnCallback(
+            function (?callable $callback) use (&$returnCallback): void {
+                $returnCallback = $callback;
+            },
+        );
+        $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
+            function () use (&$returnCallback): never {
+                self::assertIsCallable($returnCallback);
+                self::assertTrue($returnCallback(312, 'NO_ROUTE', 'test_exchange', 'no.such.key', null, 'returned body'));
+
+                throw new \AMQPQueueException('Wait timeout exceed');
+            },
+        );
+
+        $this->connection->method('getChannel')->willReturn($channel);
+        $this->connection->method('checkHeartbeat')->willReturn(false);
+        $this->serializer->method('encode')->willReturn(['body' => 'returned body', 'headers' => []]);
+        $this->exchange->expects($this->once())->method('publish');
+
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$warnings): bool {
+            $warnings[] = ['errno' => $errno, 'message' => $errstr];
+
+            return true;
+        });
+
+        try {
+            $this->createSender($options)->send(
+                new Envelope(new \stdClass(), [new AmqpStamp('no.such.key', \AMQP_MANDATORY)]),
+            );
+            $this->fail('Expected the waitForConfirm timeout exception.');
+        } catch (\AMQPQueueException $exception) {
+            $this->assertSame('Wait timeout exceed', $exception->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('312 NO_ROUTE', $warnings[0]['message']);
+    }
+
     public function testSendFailsWhenRecordedConfirmIsNack(): void
     {
         $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
@@ -2162,9 +2345,9 @@ class SenderTest extends TestCase
      *     },
      * } $options
      */
-    private function createSender(array $options): Sender
+    private function createSender(array $options, ?\Psr\Log\LoggerInterface $logger = null): Sender
     {
-        $sender = new Sender($this->factory, $this->connection, $this->serializer, $options, $this->setup);
+        $sender = new Sender($this->factory, $this->connection, $this->serializer, $options, $this->setup, null, $logger);
 
         $reflection = new \ReflectionClass(Sender::class);
         $exchangeProperty = $reflection->getProperty('exchange');

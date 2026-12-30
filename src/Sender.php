@@ -7,6 +7,7 @@ namespace CrazyGoat\TheConsoomer;
 use CrazyGoat\TheConsoomer\Exception\CircuitBreakerOpenException;
 use CrazyGoat\TheConsoomer\Exception\RetryExhaustedException;
 use CrazyGoat\TheConsoomer\Exception\UnexpectedOperationException;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Transport\Sender\SenderInterface;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
@@ -85,6 +86,19 @@ final class Sender implements SenderInterface
      * @var array<int, array{ack: bool, requeue: bool}>
      */
     private array $confirmResults = [];
+    /**
+     * basic.return frames recorded by the AMQPChannel::setReturnCallback()
+     * registered in confirmChannel() (#457).
+     *
+     * A mandatory publish with no route triggers basic.return before the
+     * broker's basic.ack. The callback records the frame and returns true so
+     * waitForConfirm() continues to the confirm; reportReturnedMessages()
+     * emits one explicit signal per frame after the wait. Reset when the
+     * channel changes.
+     *
+     * @var list<array{reply_code: int, reply_text: string, exchange: string, routing_key: string, body_size: int}>
+     */
+    private array $returnedMessages = [];
     /** @var array<string, true> */
     private array $delayQueuesCreated = [];
     /**
@@ -132,6 +146,7 @@ final class Sender implements SenderInterface
         private readonly array $options,
         private readonly InfrastructureSetupInterface $setup,
         private readonly ?ConnectionRetryInterface $retry = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
         $confirmTimeout = $this->options['confirm_timeout'] ?? 0.0;
         if ($confirmTimeout < 0) {
@@ -233,7 +248,10 @@ final class Sender implements SenderInterface
      * Alongside confirmSelect(), this registers an AMQPChannel::setConfirmCallback()
      * pair so every basic.ack/basic.nack frame is observed instead of emitting
      * ext-amqp's "Unhandled basic.ack method" notice (#429). Both callbacks
-     * return false to end the waitForConfirm() loop after one frame.
+     * return false to end the waitForConfirm() loop after one frame. It also
+     * registers setReturnCallback() to observe basic.return frames from
+     * unroutable mandatory publishes; that callback returns true so
+     * waitForConfirm() continues to the confirm (#457).
      *
      * @return \AMQPChannel|null The channel in confirm mode, or null when
      *                           confirms are disabled (`publisher_confirms` off)
@@ -248,6 +266,7 @@ final class Sender implements SenderInterface
         if ($this->confirmedChannel !== $channel) {
             $channel->confirmSelect();
             $this->confirmResults = [];
+            $this->returnedMessages = [];
             $channel->setConfirmCallback(
                 function (int $deliveryTag, bool $multiple): bool {
                     $this->recordConfirm($deliveryTag, $multiple, true, false);
@@ -258,6 +277,24 @@ final class Sender implements SenderInterface
                     $this->recordConfirm($deliveryTag, $multiple, false, $requeue);
 
                     return false;
+                },
+            );
+            // #457: without a return callback ext-amqp emits "Unhandled
+            // basic.return method from server received" for an unroutable
+            // mandatory publish. The callback records the frame and returns
+            // true; returning false would end waitForConfirm() before the
+            // matching basic.ack arrives.
+            $channel->setReturnCallback(
+                function (int $replyCode, string $replyText, string $exchange, string $routingKey, mixed $properties, string $body): bool {
+                    $this->returnedMessages[] = [
+                        'reply_code' => $replyCode,
+                        'reply_text' => $replyText,
+                        'exchange' => $exchange,
+                        'routing_key' => $routingKey,
+                        'body_size' => \strlen($body),
+                    ];
+
+                    return true;
                 },
             );
             $this->confirmedChannel = $channel;
@@ -291,9 +328,16 @@ final class Sender implements SenderInterface
      * recorded by the callbacks registered in confirmChannel() (#429).
      *
      * A timeout is already a failure; recorded confirms from earlier publishes
-     * are discarded so they cannot be attributed to the next publish. A nack
-     * raises AMQPException so a broker-side rejection is never silently treated
-     * as a successful publish (with retry enabled it is retried as transient).
+     * are discarded. A nack raises AMQPException so a broker-side rejection is
+     * never silently treated as a successful publish (with retry enabled it is
+     * retried as transient).
+     *
+     * Limitation (#457): ext-amqp does not expose the delivery tag of a
+     * publish, so a late basic.ack/basic.nack frame that arrives during the
+     * next waitForConfirm() is still recorded by recordConfirm() and can be
+     * consumed as the next publish's result. Clearing $confirmResults on a
+     * timeout only removes frames recorded before that timeout; exact
+     * correlation of a late frame requires an API ext-amqp 2.x does not offer.
      *
      * @throws \AMQPQueueException When the wait times out or no confirm arrives
      * @throws \AMQPException When the broker nacks the publish
@@ -326,6 +370,43 @@ final class Sender implements SenderInterface
                 $deliveryTag,
                 $result['requeue'] ? ', requeue requested' : '',
             ));
+        }
+    }
+
+    /**
+     * Reports basic.return frames recorded by setReturnCallback() (#457).
+     *
+     * RabbitMQ sends basic.return before basic.ack for an unroutable mandatory
+     * publish; awaitConfirm() consumes the ack first, so this emits one
+     * explicit signal per returned message afterwards — a PSR-3 warning when a
+     * logger is wired, otherwise an E_USER_WARNING — and never depends on
+     * logger wiring (#351). Only the body size is recorded, not the payload,
+     * so sensitive message contents are never written to log sinks.
+     */
+    private function reportReturnedMessages(): void
+    {
+        if ($this->returnedMessages === []) {
+            return;
+        }
+
+        $returnedMessages = $this->returnedMessages;
+        $this->returnedMessages = [];
+
+        foreach ($returnedMessages as $returned) {
+            $warning = sprintf(
+                'Mandatory published message was returned by the broker (reply %d %s): exchange "%s", routing key "%s" (%d bytes).',
+                $returned['reply_code'],
+                $returned['reply_text'],
+                $returned['exchange'],
+                $returned['routing_key'],
+                $returned['body_size'],
+            );
+
+            if ($this->logger instanceof LoggerInterface) {
+                $this->logger->warning($warning, $returned);
+            } else {
+                trigger_error($warning, E_USER_WARNING);
+            }
         }
     }
 
@@ -445,7 +526,11 @@ final class Sender implements SenderInterface
                     $attributes,
                 );
 
-                $this->awaitConfirm($channel);
+                try {
+                    $this->awaitConfirm($channel);
+                } finally {
+                    $this->reportReturnedMessages();
+                }
             };
         }
 
@@ -556,7 +641,11 @@ final class Sender implements SenderInterface
             $attributes,
         );
 
-        $this->awaitConfirm($channel);
+        try {
+            $this->awaitConfirm($channel);
+        } finally {
+            $this->reportReturnedMessages();
+        }
     }
 
     /**
