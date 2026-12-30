@@ -946,21 +946,33 @@ class SenderTest extends TestCase
         $sender->send(new Envelope(new \stdClass()));
     }
 
+    /**
+     * A multiple=true ack must overwrite every recorded tag up to its delivery
+     * tag, so awaitConfirm() consumes the earliest tag with that ack result
+     * instead of an earlier nack (#460).
+     */
     public function testRecordedMultipleAckConfirmsEarlierDeliveryTags(): void
     {
         $options = ['exchange' => 'test_exchange', 'confirm_timeout' => 5];
 
         $ack = null;
+        $nack = null;
         $channel = $this->createMock(\AMQPChannel::class);
         $channel->expects($this->once())->method('confirmSelect');
         $channel->expects($this->once())->method('setConfirmCallback')->willReturnCallback(
-            function (?callable $ackCallback) use (&$ack): void {
+            function (?callable $ackCallback, ?callable $nackCallback = null) use (&$ack, &$nack): void {
                 $ack = $ackCallback;
+                $nack = $nackCallback;
             },
         );
         $channel->expects($this->once())->method('waitForConfirm')->with(5.0)->willReturnCallback(
-            static function () use (&$ack): void {
+            static function () use (&$ack, &$nack): void {
                 self::assertIsCallable($ack);
+                self::assertIsCallable($nack);
+                // Seed earlier delivery tags with a nack so a broken multiple=true
+                // loop makes awaitConfirm() fail on the earliest tag.
+                self::assertFalse($nack(1, false, true));
+                self::assertFalse($nack(2, false, true));
                 // A single multiple=true ack for tag 3 covers tags 1..3.
                 self::assertFalse($ack(3, true));
             },
@@ -971,7 +983,15 @@ class SenderTest extends TestCase
         $this->serializer->method('encode')->willReturn(['body' => 'test', 'headers' => []]);
         $this->exchange->expects($this->once())->method('publish');
 
-        $this->createSender($options)->send(new Envelope(new \stdClass()));
+        $sender = $this->createSender($options);
+        $sender->send(new Envelope(new \stdClass()));
+
+        // awaitConfirm() consumed tag 1; tags 2 and 3 keep the multiple ack result.
+        $reflection = new \ReflectionClass(Sender::class);
+        $this->assertSame([
+            2 => ['ack' => true, 'requeue' => false],
+            3 => ['ack' => true, 'requeue' => false],
+        ], $reflection->getProperty('confirmResults')->getValue($sender));
     }
 
     public function testRecordedNackWithRequeueNamesRequeueInException(): void
