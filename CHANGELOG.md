@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-30
+
 ### Changed
 - Decision recorded for #429 (option 1): `Sender::confirmChannel()` now registers an `AMQPChannel::setConfirmCallback()` pair alongside `confirmSelect()`, so every `basic.ack`/`basic.nack` frame is observed instead of emitting ext-amqp's "Unhandled basic.ack method from server received" notice. The callbacks record the result per delivery tag and `Sender::awaitConfirm()` relies on that recorded result after each `waitForConfirm()` (both the normal and delayed publish paths). A `basic.nack` now raises `AMQPException` naming the delivery tag and any requeue request — transient under `retry=true` — instead of being silently treated as a successful publish, and a `waitForConfirm()` timeout clears recorded results so a late confirm cannot be attributed to the next publish. Confirm mode is still enabled once per channel and re-enabled on reconnect (#210, #307)
 - PHPStan level 9 now analyses `tests/E2E` in addition to `src` and `tests/Unit`, with no baseline and no suppressed findings. The dead `excludePaths: tests/E2E` entry is removed. E2E helpers now declare the values they actually receive (for example `buildDsn()` options accept any scalar), assert the concrete `AmqpTransport` before calling `setup()`, `close()` or `getMessageCount()`, and check message types before reading dynamic properties (#421)
