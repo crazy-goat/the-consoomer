@@ -11,6 +11,7 @@ use CrazyGoat\TheConsoomer\Exception\CircuitBreakerOpenException;
 use CrazyGoat\TheConsoomer\Exception\RetryExhaustedException;
 use CrazyGoat\TheConsoomer\Exception\UnexpectedOperationException;
 use CrazyGoat\TheConsoomer\Tests\Unit\Clock\FrozenClock;
+use CrazyGoat\TheConsoomer\Tests\Unit\Clock\RecordingSleeper;
 use PHPUnit\Framework\TestCase;
 
 class ConnectionRetryTest extends TestCase
@@ -659,21 +660,32 @@ class ConnectionRetryTest extends TestCase
         $this->assertGreaterThan($expectedBaseDelay * 1.5, $totalTime);
     }
 
+    /**
+     * Observes the delays passed to the sleeper instead of wall-clock time (#423).
+     *
+     * A scheduler-stall-free check of jitter: every requested delay must stay
+     * inside +/-JITTER_VARIATION_FACTOR of the base delay, and the runs must
+     * produce more than one distinct value (removing the jitter multiplication
+     * from calculateDelay() makes this fail).
+     */
     public function testJitterAddsRandomVariation(): void
     {
-        $elapsed = [];
+        $sleeper = new RecordingSleeper();
+        $baseDelay = 100000;
+        $minDelay = (int) ($baseDelay * (1 - ConnectionRetry::JITTER_VARIATION_FACTOR));
+        $maxDelay = (int) ($baseDelay * (1 + ConnectionRetry::JITTER_VARIATION_FACTOR));
 
         for ($i = 0; $i < 10; $i++) {
             $retry = new ConnectionRetry(
                 maxAttempts: 2,
-                retryDelay: 100000,
+                retryDelay: $baseDelay,
                 retryBackoff: false,
                 retryJitter: true,
+                sleeper: $sleeper,
             );
 
             $attempts = new AttemptCounter();
             $caught = null;
-            $start = microtime(true);
             try {
                 $retry->withRetry(function () use ($attempts): never {
                     $attempts->bump();
@@ -682,32 +694,23 @@ class ConnectionRetryTest extends TestCase
             } catch (RetryExhaustedException $e) {
                 $caught = $e;
             }
-            $elapsed[] = microtime(true) - $start;
 
             $this->assertCaught($caught, RetryExhaustedException::class, 'Expected RetryExhaustedException to be thrown');
             $this->assertSame(2, $attempts->count());
         }
 
-        // The sleep is the base delay scaled by a random factor, so the ten
-        // durations must actually spread. Measured over ten runs on this
-        // machine: with jitter the spread is ~46ms, without it ~4ms (plain
-        // scheduler noise). A 20ms threshold sits well clear of that noise and
-        // well inside the jittered spread.
-        //
-        // This assertion used to be assertTrue(true), which verified nothing at
-        // all, and an earlier version only compared the durations for
-        // inequality - which passes even with jitter removed, because two real
-        // sleeps practically never take the identical number of microseconds.
-        $spread = (max($elapsed) - min($elapsed)) * 1_000_000;
+        $delays = $sleeper->delays();
+        $this->assertCount(10, $delays, 'Each failing retry must request one sleep');
+
+        foreach ($delays as $delay) {
+            $this->assertGreaterThanOrEqual($minDelay, $delay, 'Jittered delay must not fall below the lower bound');
+            $this->assertLessThanOrEqual($maxDelay, $delay, 'Jittered delay must not exceed the upper bound');
+        }
 
         $this->assertGreaterThan(
-            20_000,
-            $spread,
-            sprintf(
-                'Jittered sleeps must differ far more than scheduler noise; measured spread %.0fus over %s',
-                $spread,
-                implode(', ', array_map(static fn(float $s): int => (int) ($s * 1_000_000), $elapsed)),
-            ),
+            1,
+            count(array_unique($delays)),
+            sprintf('Jitter must produce at least two distinct delays; recorded: %s', implode(', ', $delays)),
         );
     }
 
