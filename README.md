@@ -93,14 +93,16 @@ The factory does **not** connect at construction: the first operation that needs
 |--------|-------------|---------|
 | `exchange_type` | `direct`, `fanout`, `topic` or `headers` | `direct` |
 | `durable` | Declare the exchange and queues durable (survive broker restart) | `true` |
-| `exchange_flags` | Extra numeric AMQP exchange flags, OR-ed in (e.g. `AMQP_AUTODELETE`) | `0` |
-| `queue_flags` | Extra numeric AMQP queue flags, OR-ed in | `0` |
+| `exchange_flags` | Extra numeric AMQP exchange flags, OR-ed in (e.g. `AMQP_DURABLE`) | `0` |
+| `queue_flags` | Extra numeric AMQP queue flags, OR-ed in (e.g. `AMQP_DURABLE`) | `0` |
 | `queue_arguments[...]` | Queue declaration arguments, one scalar per key (e.g. `queue_arguments[x-max-priority]=10`); nested keys are rejected at parse time | (none) |
 | `binding_keys` | Binding keys used to bind the single `queue` to the exchange | `[routing_key]` |
 | `binding_arguments` | Arguments for the queue→exchange binding | (none) |
 | `exchange_bindings` | Bind this exchange to others, e.g. `exchange_bindings[0][target]=upstream&exchange_bindings[0][routing_keys][0]=key` | (none) |
 | `auto_setup` | Declare topology automatically. A receiver declares queues and bindings; a producer declares only its exchange (see [Publish Reliability](#publish-reliability)) | `true` |
 | `redeclare_on_reconnect` | Re-declare topology after a reconnect or a genuine channel failure | `false` |
+
+> **Refused flags:** `AMQP_EXCLUSIVE` and `AMQP_AUTODELETE` are refused for both `exchange_flags` and `queue_flags` with an `InvalidArgumentException` — a transport-owned exchange or queue must not vanish behind the consumer's back (#451). `AMQP_DURABLE` is already applied when `durable` is `true`; `AMQP_PASSIVE` turns declaration into an existence check and requires the exchange or queue to exist beforehand, even with `auto_setup=true`.
 
 #### Consuming
 
