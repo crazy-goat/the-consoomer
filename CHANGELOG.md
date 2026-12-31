@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `DsnParser` no longer rejects the valid exchange name `'0'`: `validateParsedOptions()` checked `empty($options['exchange'])`, and PHP treats the string `'0'` as empty, so a DSN ending in `/0` threw "DSN is missing required exchange name" even though the exchange was present. The check is now `!isset($options['exchange']) || $options['exchange'] === ''`, so `'0'` is accepted through both `parse()` and `validateOptions()` while a missing or empty exchange still throws (#464)
+
 ## [v0.9.0] - 2026-12-30
 
 ### Fixed

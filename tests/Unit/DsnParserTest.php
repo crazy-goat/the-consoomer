@@ -145,6 +145,16 @@ class DsnParserTest extends TestCase
         $this->assertSame('my_exchange', $result['exchange']);
     }
 
+    public function testParseAcceptsZeroExchangeName(): void
+    {
+        $parser = new DsnParser();
+        // '0' is a valid AMQP exchange name; empty('0') is true in PHP, so
+        // the missing-exchange check must not use empty() (#464).
+        $result = $parser->parse('amqp-consoomer://guest:guest@localhost:5672/%2f/0');
+
+        $this->assertSame('0', $result['exchange']);
+    }
+
     public function testParseThrowsExceptionWhenExchangeMissing(): void
     {
         $parser = new DsnParser();
@@ -707,6 +717,31 @@ class DsnParserTest extends TestCase
             'password' => 'guest',
             'vhost' => '/',
             'exchange' => 'my_exchange',
+        ]));
+    }
+
+    public function testValidateOptionsReturnsTrueForZeroExchangeName(): void
+    {
+        $parser = new DsnParser();
+        $this->assertTrue($this->validateOptionsSuppressed($parser, [
+            'host' => 'localhost',
+            'port' => 5672,
+            'user' => 'guest',
+            'password' => 'guest',
+            'vhost' => '/',
+            'exchange' => '0',
+        ]));
+    }
+
+    public function testValidateOptionsReturnsFalseForMissingExchange(): void
+    {
+        $parser = new DsnParser();
+        $this->assertFalse($this->validateOptionsSuppressed($parser, [
+            'host' => 'localhost',
+            'port' => 5672,
+            'user' => 'guest',
+            'password' => 'guest',
+            'vhost' => '/',
         ]));
     }
 
