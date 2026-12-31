@@ -53,8 +53,7 @@
             "support": {
                 "source": "https://github.com/php-fig/cache/tree/3.0.0"
             },
-            "time": "2021-02-03T23:26:27+00:00",
-            "published-time": "2021-02-03T23:27:34+00:00"
+            "time": "2021-02-03T23:26:27+00:00"
         },
         {
             "name": "psr/clock",
@@ -102,8 +101,7 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00",
-            "published-time": "2022-11-25T14:59:22+00:00"
+            "time": "2022-11-25T14:36:26+00:00"
         },
         {
             "name": "psr/container",
@@ -156,8 +154,7 @@
                 "issues": "https://github.com/php-fig/container/issues",
                 "source": "https://github.com/php-fig/container/tree/2.0.2"
             },
-            "time": "2021-11-05T16:47:00+00:00",
-            "published-time": "2021-11-05T16:53:27+00:00"
+            "time": "2021-11-05T16:47:00+00:00"
         },
         {
             "name": "psr/event-dispatcher",
@@ -207,8 +204,7 @@
                 "issues": "https://github.com/php-fig/event-dispatcher/issues",
                 "source": "https://github.com/php-fig/event-dispatcher/tree/1.0.0"
             },
-            "time": "2019-01-08T18:20:26+00:00",
-            "published-time": "2019-03-25T15:31:44+00:00"
+            "time": "2019-01-08T18:20:26+00:00"
         },
         {
             "name": "psr/log",
@@ -258,8 +254,7 @@
             "support": {
                 "source": "https://github.com/php-fig/log/tree/3.0.2"
             },
-            "time": "2024-09-11T13:17:53+00:00",
-            "published-time": "2024-09-11T13:21:14+00:00"
+            "time": "2024-09-11T13:17:53+00:00"
         },
         {
             "name": "symfony/amqp-messenger",
@@ -332,8 +327,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-16T09:43:48+00:00",
-            "published-time": "2026-11-25T09:24:45+00:00"
+            "time": "2026-11-16T09:43:48+00:00"
         },
         {
             "name": "symfony/cache",
@@ -436,8 +430,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T10:32:46+00:00",
-            "published-time": "2026-12-10T12:10:34+00:00"
+            "time": "2026-12-10T10:32:46+00:00"
         },
         {
             "name": "symfony/cache-contracts",
@@ -517,8 +510,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-26T07:05:14+00:00",
-            "published-time": "2026-11-04T11:25:38+00:00"
+            "time": "2026-09-26T07:05:14+00:00"
         },
         {
             "name": "symfony/clock",
@@ -596,8 +588,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T14:31:36+00:00",
-            "published-time": "2026-10-14T06:45:48+00:00"
+            "time": "2026-10-12T14:31:36+00:00"
         },
         {
             "name": "symfony/config",
@@ -676,8 +667,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T09:36:32+00:00",
-            "published-time": "2026-12-10T12:08:33+00:00"
+            "time": "2026-12-10T09:36:32+00:00"
         },
         {
             "name": "symfony/console",
@@ -775,8 +765,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T10:27:32+00:00",
-            "published-time": "2026-12-10T12:09:20+00:00"
+            "time": "2026-12-10T10:27:32+00:00"
         },
         {
             "name": "symfony/dependency-injection",
@@ -860,8 +849,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-09T22:35:39+00:00",
-            "published-time": "2026-12-10T12:10:08+00:00"
+            "time": "2026-12-09T22:35:39+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",
@@ -932,8 +920,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-16T14:15:10+00:00",
-            "published-time": "2026-11-04T11:25:34+00:00"
+            "time": "2026-09-16T14:15:10+00:00"
         },
         {
             "name": "symfony/dotenv",
@@ -1011,8 +998,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T08:01:13+00:00",
-            "published-time": "2026-12-10T12:10:31+00:00"
+            "time": "2026-12-10T08:01:13+00:00"
         },
         {
             "name": "symfony/error-handler",
@@ -1094,8 +1080,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-09T21:30:22+00:00",
-            "published-time": "2026-12-10T12:09:10+00:00"
+            "time": "2026-12-09T21:30:22+00:00"
         },
         {
             "name": "symfony/event-dispatcher",
@@ -1180,8 +1165,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-21T17:40:08+00:00",
-            "published-time": "2026-08-22T13:44:01+00:00"
+            "time": "2026-08-21T17:40:08+00:00"
         },
         {
             "name": "symfony/event-dispatcher-contracts",
@@ -1261,8 +1245,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-16T14:15:10+00:00",
-            "published-time": "2026-11-04T11:25:36+00:00"
+            "time": "2026-09-16T14:15:10+00:00"
         },
         {
             "name": "symfony/filesystem",
@@ -1332,8 +1315,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-29T13:37:48+00:00",
-            "published-time": "2026-12-10T12:10:12+00:00"
+            "time": "2026-11-29T13:37:48+00:00"
         },
         {
             "name": "symfony/finder",
@@ -1401,8 +1383,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-09T21:54:51+00:00",
-            "published-time": "2026-12-10T12:09:23+00:00"
+            "time": "2026-12-09T21:54:51+00:00"
         },
         {
             "name": "symfony/flex",
@@ -1632,8 +1613,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T09:57:54+00:00",
-            "published-time": "2026-12-10T12:10:20+00:00"
+            "time": "2026-12-10T09:57:54+00:00"
         },
         {
             "name": "symfony/http-foundation",
@@ -1716,8 +1696,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-09T21:52:28+00:00",
-            "published-time": "2026-12-10T12:09:08+00:00"
+            "time": "2026-12-09T21:52:28+00:00"
         },
         {
             "name": "symfony/http-kernel",
@@ -1836,8 +1815,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T12:07:10+00:00",
-            "published-time": "2026-12-10T12:10:27+00:00"
+            "time": "2026-12-10T12:07:10+00:00"
         },
         {
             "name": "symfony/messenger",
@@ -1931,8 +1909,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T10:51:28+00:00",
-            "published-time": "2026-12-10T12:10:35+00:00"
+            "time": "2026-12-10T10:51:28+00:00"
         },
         {
             "name": "symfony/polyfill-intl-grapheme",
@@ -2014,8 +1991,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-05T12:29:26+00:00",
-            "published-time": "2026-12-05T15:40:28+00:00"
+            "time": "2026-12-05T12:29:26+00:00"
         },
         {
             "name": "symfony/polyfill-intl-normalizer",
@@ -2100,8 +2076,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-23T22:02:09+00:00",
-            "published-time": "2026-09-30T10:23:47+00:00"
+            "time": "2026-09-23T22:02:09+00:00"
         },
         {
             "name": "symfony/polyfill-mbstring",
@@ -2186,8 +2161,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-05T12:29:41+00:00",
-            "published-time": "2026-12-05T15:40:28+00:00"
+            "time": "2026-12-05T12:29:41+00:00"
         },
         {
             "name": "symfony/polyfill-php83",
@@ -2267,8 +2241,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-05T12:29:41+00:00",
-            "published-time": "2026-12-05T15:40:21+00:00"
+            "time": "2026-12-05T12:29:41+00:00"
         },
         {
             "name": "symfony/polyfill-php85",
@@ -2348,8 +2321,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-30T15:20:09+00:00",
-            "published-time": "2026-11-15T14:20:22+00:00"
+            "time": "2026-10-30T15:20:09+00:00"
         },
         {
             "name": "symfony/routing",
@@ -2434,8 +2406,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-08T11:52:37+00:00",
-            "published-time": "2026-12-10T12:10:02+00:00"
+            "time": "2026-12-08T11:52:37+00:00"
         },
         {
             "name": "symfony/runtime",
@@ -2520,8 +2491,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-28T15:55:11+00:00",
-            "published-time": "2026-12-10T12:10:22+00:00"
+            "time": "2026-11-28T15:55:11+00:00"
         },
         {
             "name": "symfony/service-contracts",
@@ -2608,8 +2578,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-20T17:38:25+00:00",
-            "published-time": "2026-11-04T11:25:33+00:00"
+            "time": "2026-10-20T17:38:25+00:00"
         },
         {
             "name": "symfony/string",
@@ -2700,8 +2669,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-09T10:56:27+00:00",
-            "published-time": "2026-12-10T12:09:21+00:00"
+            "time": "2026-12-09T10:56:27+00:00"
         },
         {
             "name": "symfony/var-dumper",
@@ -2788,8 +2756,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-28T15:55:11+00:00",
-            "published-time": "2026-12-10T12:10:32+00:00"
+            "time": "2026-11-28T15:55:11+00:00"
         },
         {
             "name": "symfony/var-exporter",
@@ -2870,8 +2837,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-22T14:50:44+00:00",
-            "published-time": "2026-10-28T18:20:27+00:00"
+            "time": "2026-10-22T14:50:44+00:00"
         },
         {
             "name": "symfony/yaml",
@@ -2947,8 +2913,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T09:57:53+00:00",
-            "published-time": "2026-12-10T12:09:52+00:00"
+            "time": "2026-12-10T09:57:53+00:00"
         }
     ],
     "packages-dev": [
@@ -3019,79 +2984,27 @@
                 "issues": "https://github.com/paragonie/constant_time_encoding/issues",
                 "source": "https://github.com/paragonie/constant_time_encoding"
             },
-            "time": "2026-11-18T13:55:22+00:00",
-            "published-time": "2026-11-18T13:55:46+00:00"
-        },
-        {
-            "name": "paragonie/random_compat",
-            "version": "v9.99.100",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/paragonie/random_compat.git",
-                "reference": "996434e5492cb4c3edcb9168db6fbb1359ef965a"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/paragonie/random_compat/zipball/996434e5492cb4c3edcb9168db6fbb1359ef965a",
-                "reference": "996434e5492cb4c3edcb9168db6fbb1359ef965a",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">= 7"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "4.*|5.*",
-                "vimeo/psalm": "^1"
-            },
-            "suggest": {
-                "ext-libsodium": "Provides a modern crypto API that can be used to generate random bytes."
-            },
-            "type": "library",
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Paragon Initiative Enterprises",
-                    "email": "security@paragonie.com",
-                    "homepage": "https://paragonie.com"
-                }
-            ],
-            "description": "PHP 5.x polyfill for random_bytes() and random_int() from PHP 7",
-            "keywords": [
-                "csprng",
-                "polyfill",
-                "pseudorandom",
-                "random"
-            ],
-            "support": {
-                "email": "info@paragonie.com",
-                "issues": "https://github.com/paragonie/random_compat/issues",
-                "source": "https://github.com/paragonie/random_compat"
-            },
-            "time": "2020-10-15T08:29:30+00:00",
-            "published-time": "2020-10-15T08:34:16+00:00"
+            "time": "2026-11-18T13:55:22+00:00"
         },
         {
             "name": "php-amqplib/php-amqplib",
-            "version": "v3.7.4",
+            "version": "v3.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-amqplib/php-amqplib.git",
-                "reference": "381b6f7c600e0e0c7463cdd7f7a1a3bc6268e5fd"
+                "reference": "70f4a1b9f79bdbf7fd26aad055e3326917877b1f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-amqplib/php-amqplib/zipball/381b6f7c600e0e0c7463cdd7f7a1a3bc6268e5fd",
-                "reference": "381b6f7c600e0e0c7463cdd7f7a1a3bc6268e5fd",
+                "url": "https://api.github.com/repos/php-amqplib/php-amqplib/zipball/70f4a1b9f79bdbf7fd26aad055e3326917877b1f",
+                "reference": "70f4a1b9f79bdbf7fd26aad055e3326917877b1f",
                 "shasum": ""
             },
             "require": {
                 "ext-mbstring": "*",
                 "ext-sockets": "*",
-                "php": "^7.2||^8.0",
-                "phpseclib/phpseclib": "^2.0|^3.0"
+                "php": "^8.0",
+                "phpseclib/phpseclib": "^3.0|^4.0.1"
             },
             "conflict": {
                 "php": "7.4.0 - 7.4.1"
@@ -3101,8 +3014,8 @@
             },
             "require-dev": {
                 "ext-curl": "*",
-                "nategood/httpful": "^0.2.20",
-                "phpunit/phpunit": "^7.5|^9.5",
+                "guzzlehttp/guzzle": "^7.0",
+                "phpunit/phpunit": "^9.5|^10",
                 "squizlabs/php_codesniffer": "^3.6"
             },
             "type": "library",
@@ -3150,46 +3063,47 @@
             ],
             "support": {
                 "issues": "https://github.com/php-amqplib/php-amqplib/issues",
-                "source": "https://github.com/php-amqplib/php-amqplib/tree/v3.7.4"
+                "source": "https://github.com/php-amqplib/php-amqplib/tree/v3.8.0"
             },
-            "time": "2025-11-23T17:00:56+00:00"
+            "time": "2026-12-02T20:54:16+00:00"
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
+            "version": "4.0.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "44303c95a83b6071229cdea56cdcd52712730476"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/44303c95a83b6071229cdea56cdcd52712730476",
+                "reference": "44303c95a83b6071229cdea56cdcd52712730476",
                 "shasum": ""
             },
             "require": {
-                "paragonie/constant_time_encoding": "^1|^2|^3",
-                "paragonie/random_compat": "^1.4|^2.0|^9.99.99",
-                "php": ">=5.6.1"
+                "paragonie/constant_time_encoding": "^2|^3",
+                "php": ">=8.1",
+                "symfony/polyfill-php82": "^1.26"
             },
             "require-dev": {
-                "phpunit/phpunit": "*"
+                "brianium/paratest": "7.27.5",
+                "ext-xml": "*",
+                "php-parallel-lint/php-parallel-lint": "1.4.0",
+                "phpunit/phpunit": "13.4.6",
+                "squizlabs/php_codesniffer": "4.0.4",
+                "vimeo/psalm": "7.6.0"
             },
             "suggest": {
                 "ext-dom": "Install the DOM extension to load XML formatted public keys.",
                 "ext-gmp": "Install the GMP (GNU Multiple Precision) extension in order to speed up arbitrary precision integer arithmetic operations.",
                 "ext-libsodium": "SSH2/SFTP can make use of some algorithms provided by the libsodium-php extension.",
-                "ext-mcrypt": "Install the Mcrypt extension in order to speed up a few other cryptographic operations.",
                 "ext-openssl": "Install the OpenSSL extension in order to speed up a wide variety of cryptographic operations."
             },
             "type": "library",
             "autoload": {
-                "files": [
-                    "phpseclib/bootstrap.php"
-                ],
                 "psr-4": {
-                    "phpseclib3\\": "phpseclib/"
+                    "phpseclib4\\": "phpseclib/"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
@@ -3221,10 +3135,15 @@
                     "name": "Graham Campbell",
                     "email": "graham@alt-three.com",
                     "role": "Developer"
+                },
+                {
+                    "name": "Jack Worman",
+                    "email": "jack.worman@proton.me",
+                    "role": "Developer"
                 }
             ],
             "description": "PHP Secure Communications Library - Pure-PHP implementations of RSA, AES, SSH2, SFTP, X.509 etc.",
-            "homepage": "http://phpseclib.sourceforge.net",
+            "homepage": "https://phpseclib.com/",
             "keywords": [
                 "BigInteger",
                 "aes",
@@ -3246,7 +3165,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/4.0.4"
             },
             "funding": [
                 {
@@ -3262,8 +3181,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-20T07:39:42+00:00",
-            "published-time": "2026-11-20T07:45:20+00:00"
+            "time": "2026-11-20T07:41:04+00:00"
         }
     ],
     "aliases": [],
@@ -3277,5 +3195,5 @@
         "ext-iconv": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
