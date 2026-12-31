@@ -224,9 +224,14 @@ final class OptionValidator
         }
     }
 
+    /**
+     * Only true, false, 0 and 1, matching validateDsnOption(): any other int
+     * used to pass here and be read as truthy downstream, so durable => 2 and
+     * ssl => 42 were accepted programmatically but refused in a DSN (#484).
+     */
     private static function requireBool(string $key, mixed $value): void
     {
-        if (!is_bool($value) && !is_int($value)) {
+        if (!is_bool($value) && $value !== 0 && $value !== 1) {
             throw new \InvalidArgumentException(sprintf(
                 'Option "%s" must be a boolean, got "%s".',
                 $key,

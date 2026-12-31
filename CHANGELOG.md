@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Programmatic bool options (`durable`, `ssl`, `retry`, ...) no longer accept any int: `OptionValidator::requireBool()` now accepts only `true`, `false`, `0` and `1`, matching DSN validation, so `['durable' => 2]` and `['ssl' => 42]` throw `InvalidArgumentException` at the factory boundary instead of being read as truthy (#484)
 - `DsnParser` no longer rejects the valid exchange name `'0'`: `validateParsedOptions()` checked `empty($options['exchange'])`, and PHP treats the string `'0'` as empty, so a DSN ending in `/0` threw "DSN is missing required exchange name" even though the exchange was present. The check is now `!isset($options['exchange']) || $options['exchange'] === ''`, so `'0'` is accepted through both `parse()` and `validateOptions()` while a missing or empty exchange still throws (#464)
 
 ## [v0.9.0] - 2026-12-30
