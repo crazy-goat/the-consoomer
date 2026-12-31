@@ -15,7 +15,7 @@ final class DsnParser
      */
     private const RESERVED_KEYS = ['host', 'port', 'user', 'password', 'vhost', 'exchange'];
 
-    /** @var list<string> */
+    /** @var list<string>|null */
     private static ?array $validExchangeTypes = null;
 
     /**
