@@ -551,7 +551,7 @@ final class Receiver implements ReceiverInterface, MessageCountAwareInterface
 
     /**
      * Rebuilds a decoding failure with the poison reject failure chained as
-     * getPrevious(). Symfony 8.0 added $encodedEnvelope as a fourth constructor
+     * getPrevious(). Symfony 8.1 added $encodedEnvelope as a fourth constructor
      * argument and readonly property; Symfony 6.4/7.4 accept only three, so the
      * fourth argument is passed only when the installed class declares it (#447).
      */
