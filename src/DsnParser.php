@@ -15,7 +15,7 @@ final class DsnParser
      */
     private const RESERVED_KEYS = ['host', 'port', 'user', 'password', 'vhost', 'exchange'];
 
-    /** @var list<string> */
+    /** @var list<string>|null */
     private static ?array $validExchangeTypes = null;
 
     /**
@@ -219,7 +219,7 @@ final class DsnParser
      */
     private function validateParsedOptions(array $options): array
     {
-        if (empty($options['exchange'])) {
+        if (!isset($options['exchange']) || $options['exchange'] === '') {
             throw new \InvalidArgumentException('DSN is missing required exchange name. Expected format: amqp-consoomer://host/vhost/exchange');
         }
 
